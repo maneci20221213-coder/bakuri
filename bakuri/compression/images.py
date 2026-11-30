@@ -73,6 +73,23 @@ def encoded(image, fmt, quality=92, strip=False):
     return data.getvalue()
 
 
+def encode_source_jpeg(image, original, strip):
+    """Encode resized pixels using the source JPEG's quantization and sampling."""
+    options = metadata(image, strip)
+    options.pop("pnginfo", None)
+    data = io.BytesIO()
+    image.save(
+        data,
+        "JPEG",
+        qtables=original.quantization,
+        subsampling=max(0, JpegImagePlugin.get_sampling(original)),
+        optimize=True,
+        progressive=True,
+        **options,
+    )
+    return data.getvalue()
+
+
 def compress_tiff(source, target, strip, check, tick, ratio=1):
     images = []
     memory = 0
@@ -299,19 +316,7 @@ def compress_image_ratio(source, folder, ratio, protect_text, strip, check, tick
         if fmt == "JPEG" and original.format == "JPEG" and original.quantization:
             # Keep the source quantizers/chroma sampling instead of inflating a
             # quality-60/75 photo into quality-95, 4:4:4 after resizing it.
-            options = metadata(image, strip)
-            options.pop("pnginfo", None)
-            data = io.BytesIO()
-            image.save(
-                data,
-                "JPEG",
-                qtables=original.quantization,
-                subsampling=max(0, JpegImagePlugin.get_sampling(original)),
-                optimize=True,
-                progressive=True,
-                **options,
-            )
-            target.write_bytes(data.getvalue())
+            target.write_bytes(encode_source_jpeg(image, original, strip))
         else:
             target.write_bytes(encoded(image, fmt, 95, strip))
         check()

@@ -4,7 +4,7 @@ import io, math, re
 import fitz
 from PIL import Image
 from .profiles import PROFILES, SkipCompression
-from .images import text_like, encoded
+from .images import encode_source_jpeg, encoded, text_like
 
 
 def pdf_colorspace(document, xref):
@@ -104,6 +104,7 @@ def compress_pdf(source, target, profile, protect_text, strip, check, tick):
             original = document.extract_image(xref)
             if not original:
                 continue
+            original_size = len(document.xref_stream_raw(xref))
             with Image.open(io.BytesIO(original["image"])) as image:
                 image.load()
                 if icc:
@@ -116,24 +117,30 @@ def compress_pdf(source, target, profile, protect_text, strip, check, tick):
                         if ratio is not None
                         else (1 if protect_text else entry["scan_scale"])
                     )
-                    size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
-                    resized = (
-                        image.resize(size, Image.Resampling.LANCZOS, reducing_gap=3)
-                        if scale < 1
-                        else image
-                    )
-                    candidate = encoded(resized, "PNG", strip=strip)
                 else:
-                    width = max(1, round(image.width * entry["scale"]))
-                    height = max(1, round(image.height * entry["scale"]))
-                    resized = (
-                        image.resize((width, height), Image.Resampling.LANCZOS, reducing_gap=3)
-                        if entry["scale"] < 1
-                        else image
+                    scale = entry["scale"]
+                size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+                resized = (
+                    image.resize(size, Image.Resampling.LANCZOS, reducing_gap=3)
+                    if size != image.size
+                    else image
+                )
+                can_reuse_jpeg = (
+                    not protect_text
+                    and resized is not image
+                    and image.format == "JPEG"
+                    and image.quantization
+                )
+                if ratio is not None and can_reuse_jpeg:
+                    candidate = encode_source_jpeg(resized, image, strip)
+                else:
+                    candidate = encoded(
+                        resized, "PNG" if graphic else "JPEG", settings["quality"], strip
                     )
-                    candidate = encoded(resized, "JPEG", settings["quality"], strip)
+                    if can_reuse_jpeg and len(candidate) >= original_size:
+                        candidate = encode_source_jpeg(resized, image, strip)
                 check()
-                if len(candidate) < len(document.xref_stream_raw(xref)):
+                if len(candidate) < original_size:
                     document[entry["page"]].replace_image(xref, stream=candidate)
         check()
         tick(0.85)
@@ -142,7 +149,8 @@ def compress_pdf(source, target, profile, protect_text, strip, check, tick):
             document.del_xml_metadata()
         document.save(
             target,
-            garbage=3,
+            # replace_image leaves an additional XObject pointing at the replacement stream.
+            garbage=4,
             deflate=True,
             deflate_images=True,
             deflate_fonts=True,

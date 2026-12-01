@@ -3,6 +3,9 @@
 from pathlib import Path
 
 IMAGES = {".png", ".jpg", ".jpeg", ".mpo", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".ico"}
+HWPX_PICTURE_INPUTS = IMAGES | {".pdf"}
+PHOTO_SHEET_ROWS = {"photo_sheet_1": 1, "photo_sheet_2": 2}
+HWPX_IMAGE_MODES = {"background", "inline", *PHOTO_SHEET_ROWS}
 HANCOM = {".hwp", ".hwpx"}
 SPREADSHEETS = {
     ".xls",
@@ -31,7 +34,7 @@ def can_convert(path, fmt):
     return ext in SUPPORTED and (
         fmt in {"pdf", "png", "jpeg"}
         or fmt == "hwpx"
-        and ext in (IMAGES | {".odt", ".hwp", ".hwpx", ".pdf"} | WORDS)
+        and ext in (HWPX_PICTURE_INPUTS | HANCOM | {".odt"} | WORDS)
         or fmt == "xlsx"
         and ext in SPREADSHEETS
         or fmt == "docx"
@@ -50,5 +53,5 @@ def can_merge(paths, fmt):
         and extensions <= SPREADSHEETS
         or fmt.lower() == "hwpx"
         and bool(extensions)
-        and (extensions <= IMAGES | {".pdf"} or extensions <= HANCOM)
+        and (extensions <= HWPX_PICTURE_INPUTS or extensions <= HANCOM)
     )

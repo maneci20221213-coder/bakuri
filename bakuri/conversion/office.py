@@ -4,7 +4,7 @@ from pathlib import Path
 import codecs, csv
 import fitz
 from image_inputs import stage_images, page_sizes, frames, save_png
-from bakuri.domain.formats import WORDS, PRESENTATIONS, SPREADSHEETS
+from bakuri.domain.formats import PHOTO_SHEET_ROWS, WORDS, PRESENTATIONS, SPREADSHEETS
 
 
 def text_import_options(src):
@@ -84,6 +84,17 @@ class OfficeSession:
             advance=lambda fraction: self.advance(0.35 * fraction, "이미지 준비"),
         )
         self.check()
+        if mode in PHOTO_SHEET_ROWS:
+            from .photo_sheet import write_photo_sheet
+
+            write_photo_sheet(
+                dest,
+                entries,
+                PHOTO_SHEET_ROWS[mode],
+                self.check,
+                lambda fraction: self.advance(0.35 + 0.6 * fraction, "사진대지 만들기"),
+            )
+            return
         pdf_pages = any(Path(p).suffix.lower() == ".pdf" for p in paths)
         create_document(
             self.hwp(),

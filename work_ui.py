@@ -21,6 +21,19 @@ from bakuri.compression.profiles import RATIO_PROFILES
 from theme import stylesheet
 
 
+def add_hwpx_layouts(combo, settings):
+    from bakuri.application.settings import hwpx_image_mode
+
+    for label, mode in (
+        ("표 배경으로 채우기", "background"),
+        ("표 안에 이미지 넣기", "inline"),
+        ("사진대지 1줄", "photo_sheet_1"),
+        ("사진대지 2줄", "photo_sheet_2"),
+    ):
+        combo.addItem(label, mode)
+    combo.setCurrentIndex(combo.findData(hwpx_image_mode(settings)))
+
+
 def add_profiles(combo):
     for value, settings in RATIO_PROFILES.items():
         combo.addItem(settings["label"], value)

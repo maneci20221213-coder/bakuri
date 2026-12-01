@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from bakuri.domain.quick_actions import ACTIONS, DIRECTIONS, PROFILES
 from build_channel import DEFAULT_HOTKEY, DEVELOPMENT
 from user_messages import friendly_error
-from work_ui import add_profiles, read_options
+from work_ui import add_hwpx_layouts, add_profiles, read_options
 
 
 class ShortcutEdit(QLineEdit):
@@ -239,12 +239,8 @@ class SettingsDialog(QDialog):
         self.dpi.setCurrentText(str(settings.value("dpi", 150, type=int)))
         form.addRow("PDF·CAD 이미지 해상도", self.dpi)
         self.image_mode = QComboBox()
-        self.image_mode.addItem("표 배경으로 채우기 (기본)", "background")
-        self.image_mode.addItem("표 안에 이미지 넣기", "inline")
-        self.image_mode.setCurrentIndex(
-            max(0, self.image_mode.findData(settings.value("image_mode", "background")))
-        )
-        form.addRow("이미지 → 한글 배치", self.image_mode)
+        add_hwpx_layouts(self.image_mode, settings)
+        form.addRow("이미지·PDF → 한글 기본 배치", self.image_mode)
 
         form = page("용량 축소")
         self.compress_profile = QComboBox()

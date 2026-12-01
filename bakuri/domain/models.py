@@ -6,6 +6,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 from uuid import uuid4
+from .formats import HWPX_IMAGE_MODES
 
 
 class OutputFormat(StrEnum):
@@ -66,7 +67,7 @@ class ConversionOptions:
     def __post_init__(self):
         if not 1 <= self.dpi <= 1200:
             raise ValueError("이미지 해상도 설정을 확인해 주세요.")
-        if self.image_mode not in {"background", "inline"}:
+        if self.image_mode not in HWPX_IMAGE_MODES:
             raise ValueError("이미지 배치 설정을 확인해 주세요.")
 
         if self.orientation not in {"auto", "landscape", "portrait"}:

@@ -20,7 +20,15 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QWidget,
 )
-from bakuri.domain.formats import SUPPORTED, can_convert, can_merge, IMAGES, PAGE_SPLIT_INPUTS, CAD
+from bakuri.domain.formats import (
+    SUPPORTED,
+    can_convert,
+    can_merge,
+    IMAGES,
+    HWPX_PICTURE_INPUTS,
+    PAGE_SPLIT_INPUTS,
+    CAD,
+)
 from bakuri.domain.quick_actions import action_available
 from bakuri.application.control import JobControl
 from bakuri.application.progress import ProgressEstimate
@@ -34,7 +42,12 @@ from .main_view import build_main_view
 from .settings_store import initialize_settings
 from .results import ResultsPresenter
 from bakuri.application.runner import run_job
-from bakuri.application.settings import conversion_options, compression_options, output_location
+from bakuri.application.settings import (
+    conversion_options,
+    compression_options,
+    hwpx_image_mode,
+    output_location,
+)
 from bakuri.domain.models import (
     ConversionRequest,
     CompressionRequest,
@@ -221,6 +234,10 @@ class Window(QWidget):
         self.paper_label.setVisible(has_direction)
         self.paper_orientation.setVisible(has_direction)
         self.paper_orientation.setEnabled(has_direction)
+        self.hwpx_layout.setVisible(
+            format.lower() == "hwpx"
+            and any(Path(path).suffix.lower() in HWPX_PICTURE_INPUTS for path in paths)
+        )
         single_pdf = (
             format.lower() == "pdf" and len(paths) == 1 and Path(paths[0]).suffix.lower() == ".pdf"
         )
@@ -268,8 +285,12 @@ class Window(QWidget):
         }.get(mode, "결과 하나는 원본 폴더, 여러 개는 새 폴더에 저장")
 
     def open_settings(self):
+        previous_layout = hwpx_image_mode(self.settings)
         if SettingsDialog(self).exec() == QDialog.Accepted:
             self.status.setText(self.output_location_text())
+            saved_layout = hwpx_image_mode(self.settings)
+            if saved_layout != previous_layout:
+                self.hwpx_layout.setCurrentIndex(self.hwpx_layout.findData(saved_layout))
         self.compression_profile.setCurrentIndex(
             self.compression_profile.findData(read_options(self.settings)["profile"])
         )
@@ -366,7 +387,16 @@ class Window(QWidget):
             if not self.paper_orientation.isHidden()
             else "auto"
         )
-        self.start_conversion(paths, fmt, merge, orientation=orientation)
+        if fmt == "hwpx" and not self.hwpx_layout.isHidden():
+            self.start_conversion(
+                paths,
+                fmt,
+                merge,
+                orientation=orientation,
+                image_mode=self.hwpx_layout.currentData(),
+            )
+        else:
+            self.start_conversion(paths, fmt, merge, orientation=orientation)
 
     def multi_image_choices(self, files):
         from .multi_image import choose_multi_images
@@ -378,7 +408,9 @@ class Window(QWidget):
             QMessageBox.information(self, "이미지 확인", friendly_error(error, "conversion"))
             return None
 
-    def start_conversion(self, paths, fmt, merge, anchor=None, *, orientation="auto"):
+    def start_conversion(
+        self, paths, fmt, merge, anchor=None, *, orientation="auto", image_mode=None
+    ):
         if any(not can_convert(p, fmt) for p in paths):
             QMessageBox.information(
                 self,
@@ -391,7 +423,7 @@ class Window(QWidget):
         if choices is None:
             return
         try:
-            options = conversion_options(self.settings, orientation)
+            options = conversion_options(self.settings, orientation, image_mode=image_mode)
         except ValueError as error:
             QMessageBox.information(self, "변환 설정", str(error))
             return

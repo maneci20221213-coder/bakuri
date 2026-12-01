@@ -33,6 +33,32 @@ APP = QApplication.instance() or QApplication([])
 
 
 class RequestTests(unittest.TestCase):
+    def test_photo_sheet_main_selection_overrides_only_that_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "photo.png"
+            Image.new("RGB", (30, 20), "red").save(source)
+            window = Window()
+            previous = window.settings.value("image_mode", "background")
+            try:
+                window.settings.setValue("image_mode", "photo_sheet_2")
+                window.files.add_paths([str(source)])
+                window.fmt.setCurrentText("HWPX")
+                self.assertFalse(window.hwpx_layout.isHidden())
+                window.hwpx_layout.setCurrentIndex(window.hwpx_layout.findData("photo_sheet_1"))
+                window.quick_paths = [str(source)]
+                with patch.object(window, "begin_job") as begin:
+                    window.start()
+                    self.assertEqual(begin.call_args.args[0].options.image_mode, "photo_sheet_1")
+                    window.quick_selected("hwpx")
+                    self.assertEqual(begin.call_args.args[0].options.image_mode, "photo_sheet_2")
+                self.assertEqual(window.settings.value("image_mode"), "photo_sheet_2")
+                window.fmt.setCurrentText("PDF")
+                self.assertTrue(window.hwpx_layout.isHidden())
+            finally:
+                window.settings.setValue("image_mode", previous)
+                window.tray.hide()
+                window.deleteLater()
+
     def test_startup_error_remains_friendly_without_imported_qt(self):
         import app
         import ctypes

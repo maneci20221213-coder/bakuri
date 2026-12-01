@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from build_channel import BUILD_LABEL
 from file_list import Files
 from theme import stylesheet, icon
-from work_ui import add_profiles, read_options
+from work_ui import add_hwpx_layouts, add_profiles, read_options
 from .format_delegate import OutputFormatDelegate
 
 
@@ -118,6 +118,11 @@ def build_main_view(self):
     row.addWidget(self.paper_orientation)
     self.paper_label.hide()
     self.paper_orientation.hide()
+    self.hwpx_layout = QComboBox()
+    add_hwpx_layouts(self.hwpx_layout, self.settings)
+    self.hwpx_layout.setAccessibleName("이미지·PDF → 한글 배치")
+    self.hwpx_layout.hide()
+    row.addWidget(self.hwpx_layout)
     self.compression_profile = QComboBox()
     add_profiles(self.compression_profile)
     self.compression_profile.setMinimumWidth(140)

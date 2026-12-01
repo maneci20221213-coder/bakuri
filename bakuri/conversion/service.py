@@ -5,7 +5,16 @@ import tempfile
 from PIL import Image
 import fitz
 from image_inputs import frames, white_rgb, save_png
-from bakuri.domain.formats import IMAGES, HANCOM, CAD, SUPPORTED, can_convert, can_merge
+from bakuri.domain.formats import (
+    IMAGES,
+    HANCOM,
+    CAD,
+    HWPX_PICTURE_INPUTS,
+    PHOTO_SHEET_ROWS,
+    SUPPORTED,
+    can_convert,
+    can_merge,
+)
 from bakuri.domain.models import InputFile, OutputLocation, SheetsRequest
 from bakuri.application.control import JobControl
 from merged_names import merged_path
@@ -66,6 +75,7 @@ def convert(
                 SheetsRequest(tuple(InputFile(p) for p in files), merge=True), control
             )
     publish = control.publish
+    photo_sheet = fmt == "hwpx" and image_mode in PHOTO_SHEET_ROWS
     with (
         control.save_to(location, first_folder),
         OfficeSession() as session,
@@ -82,14 +92,17 @@ def convert(
         elif merge and fmt == "hwpx":
             session.advance = lambda f, t: control.update(f * 95, t)
             temp = td / "merged.hwpx"
+            destination = merged_path(files, "hwpx", source_folders=source_folders)
             if all(p.suffix.lower() in HANCOM for p in files):
                 from hancom_merge import merge_documents
 
                 merge_documents(session.hwp(), files, temp, session.check, session.advance)
             else:
                 session.image_document(files, temp, td, image_mode, message)
+                if photo_sheet:
+                    destination = destination.with_name(f"사진대지({destination.stem}).hwpx")
             control.check()
-            results.append(publish(temp, merged_path(files, "hwpx", source_folders=source_folders)))
+            results.append(publish(temp, destination))
         else:
             weights = (
                 [max(1, p.stat().st_size) for p in files]
@@ -110,12 +123,15 @@ def convert(
                 advance(0)
                 message(f"{index+1}/{len(files)} · {src.name}")
                 temp = td / f"{index}.{fmt}"
+                destination = src.with_suffix("." + fmt)
                 if fmt == "pptx":
                     session.slides_document([src], temp, td, dpi)
                 elif fmt == "docx" and src.suffix.lower() in IMAGES | {".pdf"}:
                     session.word_document(src, temp, td, dpi)
-                elif fmt == "hwpx" and src.suffix.lower() in IMAGES | {".pdf"}:
+                elif fmt == "hwpx" and src.suffix.lower() in HWPX_PICTURE_INPUTS:
                     session.image_document([src], temp, td, image_mode, message)
+                    if photo_sheet:
+                        destination = src.with_name(f"사진대지({src.stem}).hwpx")
                 elif fmt in {"hwpx", "xlsx", "docx"}:
                     advance(0.15)
                     session.export(src, temp, fmt.upper())
@@ -194,7 +210,7 @@ def convert(
                                 advance(0.35 + 0.6 * (number + 1) / len(document))
                         continue
                 advance(0.95)
-                results.append(publish(temp, src.with_suffix("." + fmt)))
+                results.append(publish(temp, destination))
             if merge:
                 merged = td / "merged.pdf"
                 with fitz.open() as document:

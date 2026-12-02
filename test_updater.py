@@ -2,6 +2,7 @@ import os
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import unittest, tempfile, types
+from threading import Event
 from unittest.mock import Mock, patch
 from PySide6.QtWidgets import QApplication, QWidget, QLabel, QDialog
 from PySide6.QtCore import QSettings
@@ -98,7 +99,9 @@ class GithubDistributionTests(unittest.TestCase):
             ):
                 url = updater.feed_url()
                 updater.make_update_manager(url)
-            source.assert_called_once_with("https://github.com/example/bakuri")
+            source.assert_called_once_with(
+                "https://github.com/example/bakuri", standard_https=False
+            )
             sdk.GithubSource.assert_not_called()
             sdk.UpdateManager.assert_not_called()
 
@@ -133,7 +136,7 @@ class GithubDistributionTests(unittest.TestCase):
         ):
             manager.request("direct")
             manager.worker.join(2)
-            manager.checking = False
+            APP.processEvents()
             first = manager.worker
             manager.request("expanded")
             self.assertIs(manager.worker, first)
@@ -199,6 +202,57 @@ class UpdateRecoveryTests(unittest.TestCase):
     setUp = UpdateTests.setUp
     tearDown = UpdateTests.tearDown
     result = UpdateTests.result
+
+    def test_stalled_check_times_out_and_cannot_interrupt_a_manual_retry(self):
+        unstall = Event()
+        started = Event()
+        _, old_info = self.result("1.0.9")
+        retry_manager, retry_info = self.result("1.0.10")
+        old_manager = Mock()
+        retry_manager.check_for_updates.return_value = retry_info
+
+        def stalled_check():
+            started.set()
+            unstall.wait()
+            return old_info
+
+        old_manager.check_for_updates.side_effect = stalled_check
+        with (
+            patch("updater.feed_url", return_value="https://github.com/example/bakuri"),
+            patch("updater.make_update_manager", side_effect=[old_manager, retry_manager]) as make,
+            patch("updater.log_error") as log,
+            patch("updater.UpdatePrompt") as prompt,
+        ):
+            prompt.return_value.exec.return_value = QDialog.Rejected
+            prompt.return_value.skip.isChecked.return_value = False
+            self.updater.request("direct")
+            first_worker = self.updater.worker
+            try:
+                self.assertTrue(started.wait(2))
+                self.updater.request("manual")
+                self.updater.request("tray")
+                self.assertIn("확인하고 있습니다", self.window.status.text())
+                self.assertTrue(self.updater.check_timer.isActive())
+                self.assertTrue(self.updater.check_timer.isSingleShot())
+                self.updater.check_timer.stop()
+                self.updater.check_timer.timeout.emit()
+                self.assertFalse(self.updater.checking)
+                self.assertIn("시간이 초과됐습니다", self.window.status.text())
+                self.assertIsInstance(log.call_args.args[0], TimeoutError)
+
+                self.updater.request("manual")
+                self.updater.worker.join(2)
+                APP.processEvents()
+            finally:
+                unstall.set()
+                first_worker.join(2)
+            APP.processEvents()
+            prompt.assert_called_once_with("1.0.10", self.window)
+            self.assertEqual("새 버전 1.0.10이 있습니다.", self.window.status.text())
+            self.assertEqual(
+                [call.kwargs["standard_https"] for call in make.call_args_list], [False, True]
+            )
+            self.assertFalse(self.updater.running_checks)
 
     def test_reopening_after_later_checks_and_offers_again(self):
         factory = Mock()

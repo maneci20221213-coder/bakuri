@@ -1,0 +1,15 @@
+name: Restart Bakuri release verification
+on:
+  push:
+    branches: [fix/verify-upgrade-1.0.10]
+    paths: [.github/workflows/restart-release-verification.yml]
+permissions:
+  contents: read
+concurrency:
+  group: bakuri-release
+  cancel-in-progress: true
+jobs:
+  stop-outdated-build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'The current release build will be rerun with the measured HTTPS timeout.'

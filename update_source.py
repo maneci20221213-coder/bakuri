@@ -1,17 +1,21 @@
 """Download public release assets, then let Velopack verify and apply locally."""
 import hashlib,json,re,tempfile
+from functools import partial
 from pathlib import Path
 from update_transport import download_to,validate_url
 
 class PublicReleaseManager:
-    def __init__(self,repository,sdk_factory=None,downloader=None):
+    def __init__(self, repository, sdk_factory=None, downloader=None, *, standard_https=False):
         self.repository=repository.rstrip('/');validate_url(self.repository)
         self.factory=sdk_factory;self.fetch=downloader or download_to
+        self.fetch_feed = downloader or partial(
+            download_to, timeout=6, standard_https=standard_https
+        )
         self.folder=tempfile.TemporaryDirectory(prefix='BakuriUpdate-')
         self.cache=Path(self.folder.name);self.manager=None
     def check_for_updates(self):
         feed=self.cache/'releases.stable.json'
-        self.fetch(self.repository+'/releases/latest/download/releases.stable.json',feed,2*1024*1024)
+        self.fetch_feed(self.repository+'/releases/latest/download/releases.stable.json',feed,2*1024*1024)
         data=json.loads(feed.read_text(encoding='utf-8-sig'))
         assets=data.get('Assets',[])
         if not isinstance(assets,list) or not assets:raise ValueError('Missing stable release assets')

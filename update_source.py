@@ -9,7 +9,7 @@ class PublicReleaseManager:
         self.repository=repository.rstrip('/');validate_url(self.repository)
         self.factory=sdk_factory;self.fetch=downloader or download_to
         self.fetch_feed = downloader or partial(
-            download_to, timeout=6, standard_https=standard_https
+            download_to, timeout=18, standard_https=standard_https
         )
         self.folder=tempfile.TemporaryDirectory(prefix='BakuriUpdate-')
         self.cache=Path(self.folder.name);self.manager=None

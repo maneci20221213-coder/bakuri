@@ -202,9 +202,7 @@ class Window(QWidget):
                     "sheet_merge" if name == "시트 합치기" else "sheet_split", paths
                 )
             elif name == "용량 축소":
-                allowed = not paths or all(
-                    Path(p).suffix.lower() in IMAGES | {".pdf"} for p in paths
-                )
+                allowed = not paths or action_available("compress", paths)
             else:
                 allowed = not paths or all(can_convert(p, name) for p in paths)
             item = model.item(index)
@@ -249,7 +247,9 @@ class Window(QWidget):
         self.individual.setText("전체 저장" if single_pdf else "각각 저장")
         allowed = can_merge(paths, format)
         self.merge.setEnabled(allowed)
-        self.compression_profile.setVisible(format == "용량 축소")
+        hwpx_only = bool(paths) and all(Path(path).suffix.lower() == ".hwpx" for path in paths)
+        self.compression_profile.setVisible(format == "용량 축소" and not hwpx_only)
+        self.hwpx_compression_label.setVisible(format == "용량 축소" and hwpx_only)
         self.run.setText(
             "대기열에 추가"
             if self.busy
@@ -363,7 +363,8 @@ class Window(QWidget):
             QMessageBox.information(self, "파일 선택", "변환할 파일의 체크박스를 선택해 주세요.")
             return
         if self.fmt.currentText() == "용량 축소":
-            self.settings.setValue("compress_profile", self.compression_profile.currentData())
+            if not self.compression_profile.isHidden():
+                self.settings.setValue("compress_profile", self.compression_profile.currentData())
             self.start_compression(paths)
             return
         if (
@@ -478,8 +479,10 @@ class Window(QWidget):
             self.begin_job(request, "convert")
 
     def start_compression(self, paths, anchor=None):
-        if any(Path(path).suffix.lower() not in IMAGES | {".pdf"} for path in paths):
-            QMessageBox.information(self, "파일 확인", "용량 축소는 이미지와 PDF만 지원합니다.")
+        if not action_available("compress", paths):
+            QMessageBox.information(
+                self, "파일 확인", "용량 축소는 이미지, PDF, HWPX를 지원합니다."
+            )
             return
         try:
             location = output_location(self.settings)

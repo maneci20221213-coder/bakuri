@@ -148,7 +148,7 @@ class SaveModeTests(unittest.TestCase):
 class Popup080Tests(unittest.TestCase):
  def test_center_button_matrix(self):
   popup=QuickPopup()
-  cases=[(['a.xlsx'],None),(['a.xls','b.xlsx'],None),(['a.xls','b.csv'],'xlsx'),(['a.hwp'],'hwpx'),(['a.HWP','b.hwp'],'hwpx'),(['a.hwpx'],None),(['a.odt'],None),(['a.hwp','b.hwpx'],None),(['a.bmp','b.webp'],'compress'),(['a.pdf'],'compress')]
+  cases=[(['a.xlsx'],None),(['a.xls','b.xlsx'],None),(['a.xls','b.csv'],'xlsx'),(['a.hwp'],'hwpx'),(['a.HWP','b.hwp'],'hwpx'),(['a.hwpx'],'compress'),(['a.odt'],None),(['a.hwp','b.hwpx'],None),(['a.bmp','b.webp'],'compress'),(['a.pdf'],'compress')]
   for paths,center in cases:
    popup.present(paths)
    self.assertEqual(popup.buttons['xlsx'].isVisible(),center=='xlsx',paths)
@@ -199,7 +199,7 @@ class SpatialNavigationTests(unittest.TestCase):
    popup.native_key(0x26);self.assertEqual(popup.current,'pdf');popup.hide()
  def test_no_center_skips_empty_position(self):
   popup=QuickPopup()
-  for file in ['a.xlsx','a.hwpx','a.odt']:
+  for file in ['a.xlsx','a.odt']:
    popup.present([file]);popup.native_key(0x25);popup.native_key(0x27);self.assertEqual(popup.current,'jpeg')
    popup.native_key(0x25);self.assertEqual(popup.current,'png')
    popup.select('pdf');popup.native_key(0x28);self.assertEqual(popup.current,'more')
@@ -209,7 +209,7 @@ class JobUiTests(unittest.TestCase):
  def test_jpeg_label_and_image_pdf_compression_center(self):
   w=Window();self.assertIn('JPEG',[w.fmt.itemText(i) for i in range(w.fmt.count())]);self.assertNotIn('JPG',[w.fmt.itemText(i) for i in range(w.fmt.count())]);w.tray.hide();w.deleteLater()
   popup=QuickPopup();self.assertEqual(popup.buttons['jpeg'].accessibleName(),'JPEG')
-  for paths in [['a.jpg'],['a.pdf'],['a.png','b.pdf']]:
+  for paths in [['a.jpg'],['a.pdf'],['a.hwpx'],['a.png','b.pdf','c.hwpx']]:
    popup.present(paths);self.assertTrue(popup.buttons['compress'].isVisible());self.assertFalse(popup.buttons['hwpx'].isVisible());popup.select('png');popup.native_key(0x27);self.assertEqual(popup.current,'compress');popup.hide()
  def test_progress_anchor_stop_button_and_cancel_reset(self):
   import threading,time

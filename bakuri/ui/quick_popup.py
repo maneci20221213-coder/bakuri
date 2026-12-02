@@ -225,9 +225,7 @@ class QuickPopup(QWidget):
         self.buttons["xlsx"].setVisible(
             bool(paths) and all(Path(p).suffix.lower() in SPREADSHEETS - {".xlsx"} for p in paths)
         )
-        self.buttons["compress"].setVisible(
-            bool(paths) and all(Path(p).suffix.lower() in IMAGES | {".pdf"} for p in paths)
-        )
+        self.buttons["compress"].setVisible(action_available("compress", paths))
         self.note.setText(f"{len(paths)}개 파일 · 방향키 → Enter · Esc 닫기")
         self.current = next((key for key in DIRECTIONS if self.buttons[key].isEnabled()), None)
         point = QCursor.pos()

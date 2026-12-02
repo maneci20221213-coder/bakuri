@@ -2,7 +2,16 @@
 
 from pathlib import Path
 
-from .formats import CAD, HANCOM, IMAGES, PAGE_SPLIT_INPUTS, PRESENTATIONS, SPREADSHEETS, WORDS
+from .formats import (
+    CAD,
+    COMPRESSIBLE,
+    HANCOM,
+    IMAGES,
+    PAGE_SPLIT_INPUTS,
+    PRESENTATIONS,
+    SPREADSHEETS,
+    WORDS,
+)
 from .formats import can_convert
 
 DIRECTIONS = {"pdf": "위", "png": "왼쪽", "jpeg": "오른쪽", "more": "아래"}
@@ -63,5 +72,5 @@ def action_available(action, paths):
         count_ok = len(paths) == 1 if action == "sheet_split" else len(paths) > 1
         return count_ok and extensions <= SPREADSHEETS
     if action == "compress":
-        return bool(paths) and extensions <= IMAGES | {".pdf"}
+        return bool(paths) and extensions <= COMPRESSIBLE
     return bool(paths) and all(can_convert(path, action) for path in paths)

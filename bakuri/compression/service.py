@@ -3,11 +3,12 @@
 from pathlib import Path
 import tempfile
 from user_messages import friendly_error
-from bakuri.domain.formats import IMAGES
+from bakuri.domain.formats import COMPRESSIBLE
 from bakuri.application.control import JobControl, Cancelled
 from .profiles import PROFILES, SkipCompression
 from .images import compress_image
 from .pdf import compress_pdf
+from .hwpx import compress_hwpx
 
 
 def compress(files, profile="p80", protect_text=False, strip_metadata=False, control=None):
@@ -16,8 +17,8 @@ def compress(files, profile="p80", protect_text=False, strip_metadata=False, con
     files = [Path(path).resolve() for path in files]
     if not files:
         raise ValueError("파일을 선택해 주세요.")
-    if any(path.suffix.lower() not in IMAGES | {".pdf"} for path in files):
-        raise ValueError("용량 축소는 이미지와 PDF만 지원합니다.")
+    if any(path.suffix.lower() not in COMPRESSIBLE for path in files):
+        raise ValueError("용량 축소는 이미지, PDF, HWPX를 지원합니다.")
     control = control or JobControl()
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
@@ -50,6 +51,18 @@ def compress(files, profile="p80", protect_text=False, strip_metadata=False, con
                         tick,
                     )
                     suffix = ".pdf"
+                elif source.suffix.lower() == ".hwpx":
+                    suffix = ".hwpx"
+                    candidate = folder / "compressed.hwpx"
+                    detail = compress_hwpx(
+                        source,
+                        candidate,
+                        profile,
+                        protect_text,
+                        strip_metadata,
+                        control.check,
+                        tick,
+                    )
                 else:
                     candidate, suffix, detail = compress_image(
                         source, folder, profile, protect_text, strip_metadata, control.check, tick

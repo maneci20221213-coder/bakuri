@@ -4,6 +4,7 @@ from pathlib import Path
 
 IMAGES = {".png", ".jpg", ".jpeg", ".mpo", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".ico"}
 HWPX_PICTURE_INPUTS = IMAGES | {".pdf"}
+COMPRESSIBLE = HWPX_PICTURE_INPUTS | {".hwpx"}
 PHOTO_SHEET_ROWS = {"photo_sheet_1": 1, "photo_sheet_2": 2}
 HWPX_IMAGE_MODES = {"background", "inline", *PHOTO_SHEET_ROWS}
 HANCOM = {".hwp", ".hwpx"}

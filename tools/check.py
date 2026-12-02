@@ -25,7 +25,12 @@ GROUPS = {
         "test_excel_sheets",
         "test_word_slides",
     ],
-    "compress": ["test_compression", "test_ratios", "test_jpeg_regressions"],
+    "compress": [
+        "test_compression",
+        "test_hwpx_compression",
+        "test_ratios",
+        "test_jpeg_regressions",
+    ],
     "rename": ["test_rename", "test_development2", "test_development4", "test_fill_down"],
     "window": [
         "test_ui",

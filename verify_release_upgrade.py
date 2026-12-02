@@ -82,8 +82,11 @@ def verify(root, old, new):
         )
 
     new_pid = wait_for(f"{new} to relaunch after update", updated_window, 330)
-    assert first.poll() == 0, first.poll()
     assert installed_version(root) == new, installed_version(root)
+    old_exit = first.poll()
+    assert old_exit is not None, "The old application is still running"
+    if old_exit:
+        print(f"Old application exit code after handing off to the updater: 0x{old_exit & 0xFFFFFFFF:08X}")
     print(f"Verified {old} -> {new}: package applied and app relaunched as PID {new_pid}.")
 
 

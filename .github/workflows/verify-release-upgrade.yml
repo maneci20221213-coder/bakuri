@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     env:
-      BAKURI_DISABLE_SHELL_INTEGRATION: '1'
+      BAKURI_DISABLE_SHELL_INTEGRATION: '0'
       QT_QPA_PLATFORM: windows
     steps:
       - uses: actions/checkout@v4

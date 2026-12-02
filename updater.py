@@ -5,10 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QCheckBox, QDialogButtonBox, QMessageBox
-from user_messages import friendly_error, log_error
-
-CHECK_TIMEOUT_MS = 25_000
-MAX_CHECK_WORKERS = 2
+from user_messages import friendly_error
 
 
 def config_path():
@@ -46,7 +43,7 @@ def feed_url():
     return url.rstrip("/")
 
 
-def make_update_manager(url, *, standard_https=False):
+def make_update_manager(url):
     import velopack
 
     data = json.loads(config_path().read_text(encoding="utf-8-sig"))
@@ -54,7 +51,7 @@ def make_update_manager(url, *, standard_https=False):
         # Public repository: never embed a GitHub token in the distributed app.
         from update_source import PublicReleaseManager
 
-        return PublicReleaseManager(url, standard_https=standard_https)
+        return PublicReleaseManager(url)
     return velopack.UpdateManager(url)
 
 
@@ -81,9 +78,10 @@ class UpdatePrompt(QDialog):
 
 
 class UpdateController(QObject):
-    check_finished = Signal(object, object, str)
+    checked = Signal(object)
     failed = Signal(str)
     downloaded = Signal(object)
+    check_failed = Signal(str)
 
     def __init__(self, window, settings, manager_factory=None, disabled=False):
         super().__init__(window)
@@ -97,42 +95,29 @@ class UpdateController(QObject):
         self.resume_timer = QTimer(self)
         self.resume_timer.setInterval(500)
         self.resume_timer.timeout.connect(self.resume)
-        self.check_timer = QTimer(self)
-        self.check_timer.setSingleShot(True)
-        self.check_timer.setInterval(CHECK_TIMEOUT_MS)
-        self.check_timer.timeout.connect(self.on_check_timeout)
         self.disabled = disabled
-        self.active_check = None
-        self.running_checks = set()
-        self.retry_with_standard_https = False
+        self.checking = False
         self.installing = False
         self.offered = set()
         self.worker = None
         self.last_check = None
-        self.check_finished.connect(self.on_check_finished)
+        self.checked.connect(self.on_checked)
         self.failed.connect(self.on_failed)
         self.downloaded.connect(self.on_downloaded)
-
-    @property
-    def checking(self):
-        return self.active_check is not None
+        self.check_failed.connect(self.on_check_failed)
 
     def request(self, reason):
         if self.disabled or reason not in {"direct", "expanded", "tray", "manual"}:
             return
         if self.installing or self.prompting:
             return
+        self.reason = reason
         if self.checking:
-            if reason == "manual":
-                self.reason = reason
-                self.window.status.setText("새 버전을 확인하고 있습니다…")
             return
         if self.window.busy or not self.window.isVisible():
-            if self.deferred != "manual":
-                self.deferred = reason
+            self.deferred = reason
             self.resume_timer.start()
             return
-        self.reason = reason
         self.offered.clear()
         if self.pending is not None:
             if reason == "manual" or (
@@ -150,69 +135,31 @@ class UpdateController(QObject):
         # Direct opens, tray opens and manual checks are explicit retries.
         if reason == "expanded" and self.last_check is not None and now - self.last_check < 300:
             return
-        if len(self.running_checks) >= MAX_CHECK_WORKERS:
-            if reason == "manual":
-                self.window.status.setText(
-                    "새 버전 확인이 지연되고 있습니다. 바꾸리를 완전히 종료한 뒤 다시 실행해 주세요."
-                )
-            return
-        self.deferred = None
-        self.resume_timer.stop()
         self.last_check = now
-        token = object()
-        self.active_check = token
-        self.running_checks.add(token)
-        standard_https = self.retry_with_standard_https
+        self.checking = True
         if reason == "manual":
             self.window.status.setText("새 버전을 확인하고 있습니다…")
 
         def work():
             try:
                 url = feed_url()
-                result = None
-                if url:
-                    manager = (
-                        self.factory(url)
-                        if self.factory is not None
-                        else make_update_manager(url, standard_https=standard_https)
-                    )
-                    info = manager.check_for_updates()
-                    if info:
-                        result = (manager, info)
+                if not url:
+                    self.checked.emit(None)
+                    return
+                factory = self.factory
+                if factory is None:
+                    factory = make_update_manager
+                manager = factory(url)
+                info = manager.check_for_updates()
+                self.checked.emit((manager, info) if info else None)
             except Exception as exc:
-                self.check_finished.emit(token, None, friendly_error(exc, "update_check"))
-            else:
-                self.check_finished.emit(token, result, "")
+                self.check_failed.emit(friendly_error(exc, "update_check"))
 
         self.worker = threading.Thread(target=work, daemon=True)
-        self.check_timer.start()
         self.worker.start()
 
-    def on_check_finished(self, token, result, error):
-        self.running_checks.discard(token)
-        if token is not self.active_check:
-            return
-        self.active_check = None
-        self.check_timer.stop()
-        if not error:
-            self.retry_with_standard_https = False
-            self.on_checked(result)
-        elif self.reason == "manual":
-            self.window.status.setText(error)
-
-    def on_check_timeout(self):
-        if not self.checking:
-            return
-        # A stalled network call may still return. Its result must not interrupt a retry.
-        self.active_check = None
-        self.retry_with_standard_https = True
-        log_error(TimeoutError("Update check deadline exceeded"), "update_check")
-        if self.reason == "manual":
-            self.window.status.setText(
-                "새 버전 확인 시간이 초과됐습니다. ‘업데이트 확인’을 눌러 다시 시도해 주세요."
-            )
-
     def on_checked(self, result):
+        self.checking = False
         if not result:
             if self.reason == "manual":
                 self.window.status.setText("현재 사용할 수 있는 새 버전이 없습니다.")
@@ -225,8 +172,6 @@ class UpdateController(QObject):
         self.resume_timer.stop()
         manager, info = result
         version = str(info.TargetFullRelease.Version)
-        if self.reason == "manual":
-            self.window.status.setText(f"새 버전 {version}이 있습니다.")
         if version in self.offered or (
             self.reason != "manual" and version == self.settings.value("update_skipped_version", "")
         ):
@@ -277,6 +222,11 @@ class UpdateController(QObject):
         else:
             self.resume_timer.stop()
 
+    def on_check_failed(self, text):
+        self.checking = False
+        if self.reason == "manual":
+            self.window.status.setText(text)
+
     def on_downloaded(self, result):
         manager, info = result
         try:
@@ -290,6 +240,7 @@ class UpdateController(QObject):
 
     def on_failed(self, text):
         was_installing = self.installing
+        self.checking = False
         self.installing = False
         if not was_installing:
             return

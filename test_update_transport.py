@@ -73,16 +73,6 @@ class TransportTests(unittest.TestCase):
             primary.assert_called_once()
             fallback.assert_not_called()
 
-    def test_explicit_retry_can_skip_a_hung_wininet_transport(self):
-        with (
-            patch.object(transport.sys, "platform", "win32"),
-            patch.object(transport, "_windows_download") as primary,
-            patch.object(transport, "_standard_download") as fallback,
-        ):
-            transport.download_to(self.url, self.path, 100, 6, standard_https=True)
-            primary.assert_not_called()
-            fallback.assert_called_once_with(self.url, self.path, 100, 6)
-
     def test_certificate_http_and_file_failures_do_not_switch_transport(self):
         for error in [
             connection_error(12045),

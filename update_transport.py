@@ -35,10 +35,10 @@ def validate_url(url):
     return url
 
 
-def download_to(url, path, limit, timeout=30):
+def download_to(url, path, limit, timeout=30, *, standard_https=False):
     validate_url(url)
     try:
-        if sys.platform != "win32":
+        if standard_https or sys.platform != "win32":
             return _standard_download(url, path, limit, timeout)
         errors = []
         for attempt in range(2):

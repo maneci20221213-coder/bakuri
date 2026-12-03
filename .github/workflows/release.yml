@@ -1,5 +1,8 @@
 name: Windows installer and GitHub Release
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release.yml]
   workflow_dispatch:
     inputs:
       publish:
@@ -22,11 +25,12 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       BAKURI_DISABLE_SHELL_INTEGRATION: '1'
-      BAKURI_RELEASE_TARGET: ${{ github.sha }}
+      BAKURI_RELEASE_TARGET: 396777c150b4f8198e49bb5a6a37c98382e01789
       BAKURI_REPOSITORY_URL: https://github.com/${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 396777c150b4f8198e49bb5a6a37c98382e01789
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -38,6 +42,7 @@ jobs:
         run: |
           $Version=python -c "from version import VERSION; print(VERSION)"
           if ($LASTEXITCODE -ne 0 -or $Version -notmatch '^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$') { throw 'Invalid version' }
+          if ("$env:GITHUB_EVENT_NAME" -eq 'push' -and $Version -ne '1.0.12') { throw 'Unexpected automatic release version.' }
           "version=$Version" >> $env:GITHUB_OUTPUT
       - name: Install test dependencies
         shell: pwsh
@@ -67,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BAKURI_VERSION: ${{ steps.app.outputs.version }}
-          BAKURI_PUBLISH: ${{ inputs.publish }}
+          BAKURI_PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
         run: |
           $Tag="v$env:BAKURI_VERSION"
           $PreRelease=$env:BAKURI_VERSION.Contains('-')
@@ -96,7 +101,7 @@ jobs:
           & gh @Arguments @Files
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed; do not overwrite an existing published version.' }
       - name: Verify installation through the public online installer
-        if: inputs.publish && !contains(steps.app.outputs.version, '-')
+        if: (github.event_name == 'push' || inputs.publish) && !contains(steps.app.outputs.version, '-')
         shell: pwsh
         env:
           BAKURI_VERSION: ${{ steps.app.outputs.version }}

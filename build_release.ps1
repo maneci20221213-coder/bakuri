@@ -51,13 +51,21 @@ try {
  $env:BAKURI_DISABLE_SHELL_INTEGRATION=$PreviousIntegration
 }
 if (-not (Test-Path '.vpk-tools\vpk.exe')) { RunChecked { dotnet tool install vpk --version 1.2.161 --tool-path .vpk-tools } }
-RunChecked { & '.\.vpk-tools\vpk.exe' pack --packId Bakuri.FileConverter --packVersion $Version --packDir $PackDir --mainExe BakuriFileConverter.exe --runtime win-x64 --channel stable --shortcuts StartMenuRoot --packTitle '바꾸리' --icon assets/app.ico --releaseNotes RELEASE-NOTES.md --outputDir '.\Releases' }
+RunChecked { & '.\.vpk-tools\vpk.exe' pack --packId Bakuri.FileConverter --packVersion $Version --packDir $PackDir --mainExe BakuriFileConverter.exe --runtime win-x64 --channel stable --shortcuts StartMenuRoot --packTitle '바꾸리' --icon assets/app.ico --releaseNotes RELEASE-NOTES.md --delta None --outputDir '.\Releases' }
+RunChecked { & $Python prepare_update_delta.py $RepositoryUrl Releases '.release-venv\update-baseline' '.vpk-tools\vpk.exe' }
 $Setups=@(Get-ChildItem 'Releases' -File -Filter '*Setup.exe')
 if ($Setups.Count -ne 1) { throw 'Expected exactly one generated Setup.exe.' }
 # Windows includes .NET Framework: no new runtime is bundled for this small UI.
 $Compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-RunChecked { & $Compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:assets/app.ico "/resource:$($Setups[0].FullName),Bakuri.Setup" /out:Releases\BakuriSetup.exe installer.cs }
-RunChecked { & $Compiler /nologo /target:exe /optimize+ /codepage:65001 /main:VerifyInstaller /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /out:verify-installer.exe installer.cs verify_installer.cs }
+$Offline='Releases\BakuriSetup.exe'
+$Online='Releases\BakuriSetup-Online.exe'
+$RepositoryResource=Join-Path $PSScriptRoot '.release-venv\online-repository.txt'
+Set-Content $RepositoryResource $RepositoryUrl -Encoding ascii
+RunChecked { & $Compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:assets/app.ico "/resource:$($Setups[0].FullName),Bakuri.Setup" "/out:$Offline" installer.cs installer_download.cs }
+RunChecked { & $Compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:assets/app.ico "/resource:$RepositoryResource,Bakuri.Repository" "/out:$Online" installer.cs installer_download.cs }
+if ((Get-Item $Online).Length -ge 1MB) { throw 'The online installer must be smaller than 1 MB.' }
+@($Version, (Get-Item $Offline).Length, (Get-FileHash $Offline -Algorithm SHA256).Hash) | Set-Content 'Releases\bakuri-installer.txt' -Encoding ascii
+RunChecked { & $Compiler /nologo /target:exe /optimize+ /codepage:65001 /main:VerifyInstaller /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /out:verify-installer.exe installer.cs installer_download.cs verify_installer.cs }
 RunChecked { & '.\verify-installer.exe' }
 & (Join-Path $PSScriptRoot 'verify_installation.ps1') -Setup (Join-Path $PSScriptRoot 'Releases\BakuriSetup.exe')
 # Only expose the installer that offers the shortcut choice.

@@ -2,10 +2,10 @@
 
 이미지·문서·CAD 도면을 변환하고, 파일을 합치거나 나누고, 용량과 파일 이름을 한꺼번에 정리하는 Windows용 프로그램입니다.
 
-[**설치 파일 다운로드**](https://github.com/maneci20221213-coder/bakuri/releases/latest/download/BakuriSetup.exe) · [최신 버전과 변경 사항](https://github.com/maneci20221213-coder/bakuri/releases/latest)
+[**온라인 설치 파일 다운로드**](https://github.com/maneci20221213-coder/bakuri/releases/latest/download/BakuriSetup-Online.exe) · [오프라인 설치 파일](https://github.com/maneci20221213-coder/bakuri/releases/latest/download/BakuriSetup.exe) · [최신 버전과 변경 사항](https://github.com/maneci20221213-coder/bakuri/releases/latest)
 
 ## 설치와 시작
-1. **BakuriSetup.exe**를 내려받아 설치합니다. Windows 64비트용이며, 바탕화면 바로가기 생성 여부를 고를 수 있습니다.
+1. **BakuriSetup-Online.exe**를 실행하면 인터넷에서 최신 바꾸리를 받아 설치합니다. 인터넷 연결이 어려운 경우 전체 파일이 들어 있는 **BakuriSetup.exe**를 사용하세요. 두 설치 파일 모두 Windows 64비트용이며, 바탕화면 바로가기 생성 여부를 고를 수 있습니다.
 2. 기존 바꾸리가 실행 중이면 트레이 메뉴에서 **완전 종료**한 뒤 설치합니다.
 3. 파일을 추가하고 출력 형식을 고른 뒤 **변환 시작**을 누릅니다. 사용할 수 없는 형식은 회색으로 표시됩니다.
 

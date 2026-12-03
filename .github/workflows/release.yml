@@ -95,3 +95,33 @@ jobs:
           if ($env:BAKURI_PUBLISH -ne 'true') { $Arguments+='--draft' }
           & gh @Arguments @Files
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed; do not overwrite an existing published version.' }
+      - name: Verify installation through the public online installer
+        if: inputs.publish && !contains(steps.app.outputs.version, '-')
+        shell: pwsh
+        env:
+          BAKURI_VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $Root=Join-Path $env:RUNNER_TEMP 'BakuriOnlineInstall'
+          $Setup=Join-Path $env:RUNNER_TEMP 'BakuriSetup-Online.exe'
+          $Url="$env:BAKURI_REPOSITORY_URL/releases/download/v$env:BAKURI_VERSION"
+          Invoke-WebRequest "$Url/BakuriSetup-Online.exe" -OutFile $Setup
+          $Process=Start-Process $Setup -ArgumentList @('--silent','--desktop-shortcut=0','--installto',('"' + $Root + '"')) -Wait -PassThru
+          try {
+            if ($Process.ExitCode -ne 0) { throw 'Online installation failed.' }
+            [xml]$Manifest=Get-Content (Join-Path $Root 'current\sq.version') -Raw
+            $Observed=$Manifest.SelectSingleNode("//*[local-name()='version']").InnerText
+            if ($Observed -ne $env:BAKURI_VERSION -or !(Test-Path (Join-Path $Root 'current\BakuriFileConverter.exe'))) {
+              throw "Online installer selected unexpected version $Observed"
+            }
+            Write-Host "Public online installer installed $Observed into an empty folder."
+          } catch {
+            $Logs=Join-Path $env:LOCALAPPDATA 'Bakuri\SetupLogs'
+            if (Test-Path $Logs) {
+              Get-ChildItem $Logs -Filter installer.log -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 3 | ForEach-Object { Get-Content $_.FullName -Tail 30 }
+            }
+            throw
+          } finally {
+            $Update=Join-Path $Root 'Update.exe'
+            if (Test-Path $Update) { Start-Process $Update -ArgumentList @('uninstall','--silent') -Wait }
+          }

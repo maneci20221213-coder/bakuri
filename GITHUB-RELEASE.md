@@ -5,15 +5,16 @@
 ## 최초 배포
 1. 이 폴더의 내용을 공개 bakuri 저장소 루트에 커밋합니다. runtime, 기존 EXE, 개인 파일과 로그는 올리지 않습니다.
 2. Actions의 Windows installer and GitHub Release를 수동 실행합니다. 기본 publish=false는 릴리즈 초안을 생성합니다.
-3. 테스트와 빌드가 성공한 뒤 Actions artifact 또는 초안에서 BakuriSetup.exe를 내려받습니다.
+3. 테스트와 빌드가 성공한 뒤 Actions artifact 또는 초안에서 오프라인 설치 파일 BakuriSetup.exe를 내려받습니다.
 4. 실제 Windows에서 설치·실행·삭제, 한글·Office 변환과 우클릭 메뉴를 확인합니다.
-5. 릴리즈의 모든 파일을 유지한 채 초안을 게시합니다. README 다운로드 버튼은 최신 정식 릴리즈의 BakuriSetup.exe를 가리킵니다.
+5. 릴리즈의 모든 파일을 유지한 채 초안을 게시합니다. README는 최신 온라인·오프라인 설치 파일을 가리킵니다.
 
 ## 다음 버전
-version.py와 RELEASE-NOTES.md를 수정해 커밋하고 같은 workflow를 실행합니다. 버전 번호를 재사용하지 않습니다. 설치본·전체 업데이트 패키지·releases.stable.json·원저작자 고지·동일 버전 소스를 함께 보관합니다. 업데이트용 nupkg 이름을 임의로 바꾸지 않습니다. 단일 다운로드 버튼을 위해 Setup.exe 복사본만 BakuriSetup.exe라는 고정 이름으로 제공합니다.
+version.py와 RELEASE-NOTES.md를 수정해 커밋하고 같은 workflow를 실행합니다. 버전 번호를 재사용하지 않습니다. 온라인·오프라인 설치본, bakuri-installer.txt, 전체 및 차등 업데이트 패키지, releases.stable.json, 원저작자 고지와 동일 버전 소스를 한 릴리스에 보관합니다. 온라인 설치본은 최신 릴리스의 설치 정보에서 버전과 해시를 읽고 해당 버전의 오프라인 설치본을 받습니다.
 
 ## 앱 업데이트 정책
-- GithubSource(public repository, no token, prerelease=false)를 사용합니다.
+- 공개 GitHub 자산을 토큰 없이 받으며 패키지의 크기와 SHA-256을 검사합니다.
+- 현재 버전에 맞는 변경분과 기존 패키지가 있으면 Velopack으로 재구성합니다. 이전 앱에서는 전체 업데이트가 작동하도록 피드의 Assets에는 전체 패키지 목록을 유지합니다.
 - stable 채널에 정식 게시된 릴리즈만 확인합니다. 초안/프리릴리즈는 일반 사용자에게 안내하지 않습니다.
 - 직접 실행/트레이 열기/확장 창만 확인합니다. 5분 이내의 반복 확인은 줄입니다.
 - 사용자 승인 후 다운로드·적용합니다. 버전 건너뛰기를 저장하며 다음 새 버전은 다시 안내합니다.

@@ -54,10 +54,12 @@ internal sealed class InstallJob {
             progress("설치 파일을 준비하고 있습니다."); Record("Preparing payload: " + folder);
             Directory.CreateDirectory(folder);
             string setup = Path.Combine(folder, "Setup.exe");
-            using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("Bakuri.Setup"))
-            using (var file = new FileStream(setup, FileMode.CreateNew, FileAccess.Write)) {
-                if (payload == null) throw new IOException("Missing installer payload");
-                payload.CopyTo(file);
+            bool online;
+            using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("Bakuri.Setup")) {
+                online = payload == null;
+                if (online) InstallerDownload.Prepare(setup, progress);
+                else using (var file = new FileStream(setup, FileMode.CreateNew, FileAccess.Write))
+                    payload.CopyTo(file);
             }
             progress("프로그램을 설치하고 있습니다."); Record("Starting inner installer");
             // A single visible front end; no hidden repair/hook warning dialog
@@ -67,7 +69,7 @@ internal sealed class InstallJob {
             int code;
             using (Process process = Process.Start(start)) {
                 Record("Inner installer PID: " + process.Id);
-                try { code = WaitForCompletion(process, 180000); }
+                try { code = WaitForCompletion(process, online ? 210000 : 180000); }
                 catch (TimeoutException) { keepPayload = true; throw; }
             }
             Record("Inner installer exit: " + code);
@@ -107,7 +109,7 @@ internal sealed class InstallWindow : Form {
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        var title = new Label { Text = "바꾸리를 설치합니다.", AutoSize = true, Location = new Point(24, 24) };
+        var title = new Label { Text = Assembly.GetExecutingAssembly().GetManifestResourceInfo("Bakuri.Setup") == null ? "바꾸리를 인터넷에서 받아 설치합니다." : "바꾸리를 설치합니다.", AutoSize = true, Location = new Point(24, 24) };
         desktop = new CheckBox { Text = "바탕화면에 바로가기 만들기", Checked = true, AutoSize = true, Location = new Point(24, 67) };
         status = new Label { Text = "작업 중인 바꾸리를 완전 종료한 뒤 설치해 주세요.", AutoSize = false, Location = new Point(24, 105), Size = new Size(402, 80) };
         install = new Button { Text = "설치", Location = new Point(240, 195), Size = new Size(88, 32) };
@@ -134,10 +136,10 @@ internal sealed class InstallWindow : Form {
             Result = 0; succeeded = true;
         } catch (TimeoutException) {
             timedOut = true;
-            status.Text = "설치가 3분 안에 끝나지 않았습니다. PC를 다시 시작한 뒤 시도해 주세요.\n내부 설치가 계속 실행 중일 수 있으니 설치를 반복하지 마세요.";
+            status.Text = "설치가 제한 시간 안에 끝나지 않았습니다. PC를 다시 시작한 뒤 시도해 주세요.\n내부 설치가 계속 실행 중일 수 있으니 설치를 반복하지 마세요.";
         } catch (Exception error) {
             job.Record(error.ToString());
-            status.Text = error is InvalidOperationException ? error.Message : "설치 또는 프로그램 실행을 완료하지 못했습니다.\n바꾸리를 완전 종료한 뒤 다시 시도해 주세요.";
+            status.Text = error is InvalidOperationException || error is OnlineInstallException ? error.Message : "설치 또는 프로그램 실행을 완료하지 못했습니다.\n바꾸리를 완전 종료한 뒤 다시 시도해 주세요.";
         } finally {
             timer.Stop(); elapsed.Stop(); installing = false;
             install.Enabled = !timedOut; cancel.Enabled = true; desktop.Enabled = !timedOut; cancel.Text = "닫기";

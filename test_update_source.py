@@ -1,8 +1,34 @@
 import hashlib, json, types, unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock
+from zipfile import ZipFile
+from prepare_update_delta import delta_base_input
 from update_source import PublicReleaseManager
 from update_transport import validate_url
+
+
+class DeltaInputTests(unittest.TestCase):
+    def test_non_ascii_package_files_are_sent_whole_and_the_original_is_preserved(self):
+        with TemporaryDirectory() as folder:
+            source, staged = (Path(folder) / f"{name}.nupkg" for name in ("base", "staged"))
+            unicode_stub = "lib/app/바꾸리_ExecutionStub.exe"
+            files = {
+                "Bakuri.nuspec": b"manifest",
+                "lib/app/Bakuri.exe": b"app",
+                unicode_stub: b"stub",
+            }
+            with ZipFile(source, "w") as archive:
+                for name, payload in files.items():
+                    archive.writestr(name, payload)
+            before = source.read_bytes()
+            self.assertEqual(delta_base_input(source, staged), staged)
+            with ZipFile(staged) as archive:
+                self.assertEqual(
+                    {name: archive.read(name) for name in archive.namelist()},
+                    {name: data for name, data in files.items() if name != unicode_stub},
+                )
+            self.assertEqual(source.read_bytes(), before)
 
 
 class PublicSourceTests(unittest.TestCase):

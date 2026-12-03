@@ -126,13 +126,18 @@ def verify_delta(root, releases, folder, tree, node, delta):
             ZipFile(packages / package_name) as built,
             ZipFile(releases / package_name) as expected,
         ):
-            manifest_path = next(name for name in expected.namelist() if name.endswith(".nuspec"))
-            application = next(
-                name for name in expected.namelist() if name.endswith("/BakuriFileConverter.exe")
-            )
             assert built.testzip() is None
-            for name in (manifest_path, application):
-                assert built.read(name) == expected.read(name), name
+            expected_files = {
+                entry.filename: entry.CRC for entry in expected.infolist() if not entry.is_dir()
+            }
+            rebuilt_files = {
+                entry.filename: entry.CRC for entry in built.infolist() if not entry.is_dir()
+            }
+            assert rebuilt_files == expected_files, {
+                name
+                for name in rebuilt_files.keys() | expected_files.keys()
+                if rebuilt_files.get(name) != expected_files.get(name)
+            }
         print(
             f"Windows SDK successfully rebuilt {base_version} -> {VERSION} by downloading only {delta['Size']:,} bytes."
         )

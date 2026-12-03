@@ -4,12 +4,36 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from shutil import copyfileobj
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from update_source import FEED, PACKAGE_ID, valid_asset, verify_file
 from update_transport import download_to
 from version import VERSION
+
+
+def delta_base_input(base, destination):
+    """Old Windows zstd cannot patch a file at a non-ASCII path."""
+    with ZipFile(base) as source:
+        entries = source.infolist()
+        omitted = {
+            entry.filename
+            for entry in entries
+            if entry.filename.startswith("lib/") and not entry.filename.isascii()
+        }
+        if not omitted:
+            return base
+        # Velopack includes these files in full in the patch. The installed
+        # baseline, package identity and all published full packages stay intact.
+        with ZipFile(destination, "w") as sanitized:
+            for entry in entries:
+                if entry.filename not in omitted:
+                    with source.open(entry) as original, sanitized.open(entry, "w") as output:
+                        copyfileobj(original, output)
+        return destination
 
 
 def prepare_delta(repository, releases, baseline, vpk):
@@ -42,20 +66,22 @@ def prepare_delta(repository, releases, baseline, vpk):
     target = releases / f"{PACKAGE_ID}-{VERSION}-stable-full.nupkg"
     delta = releases / f"{PACKAGE_ID}-{VERSION}-stable-delta.nupkg"
     delta.unlink(missing_ok=True)
-    subprocess.run(
-        [
-            str(vpk),
-            "delta",
-            "generate",
-            "--base",
-            str(base),
-            "--new",
-            str(target),
-            "--output",
-            str(delta),
-        ],
-        check=True,
-    )
+    with TemporaryDirectory(prefix="delta-input-", dir=baseline) as folder:
+        delta_input = delta_base_input(base, Path(folder) / base.name)
+        subprocess.run(
+            [
+                str(vpk),
+                "delta",
+                "generate",
+                "--base",
+                str(delta_input),
+                "--new",
+                str(target),
+                "--output",
+                str(delta),
+            ],
+            check=True,
+        )
     size = delta.stat().st_size
     if size >= target.stat().st_size:
         print("The generated patch is larger than the full package. Publishing the full package.")

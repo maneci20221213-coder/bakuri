@@ -282,7 +282,9 @@ def compress_image(source, folder, profile, protect_text, strip, check, tick):
         return target, output_suffix, detail
 
 
-def compress_image_ratio(source, folder, ratio, protect_text, strip, check, tick):
+def compress_image_ratio(
+    source, folder, ratio, protect_text, strip, check, tick, *, target_bytes=None, intensive=False
+):
     target = folder / "image.tmp"
     suffix = source.suffix.lower()
     if suffix == ".ico":
@@ -301,7 +303,7 @@ def compress_image_ratio(source, folder, ratio, protect_text, strip, check, tick
         image = ImageOps.exif_transpose(original)
         image.load()
         transparent = "transparency" in image.info or "A" in image.getbands()
-        if image.mode == "P":
+        if image.mode == "P" or (effective < 1 and transparent and "A" not in image.getbands()):
             image = image.convert("RGBA" if transparent else "RGB")
         size = (max(1, round(image.width * effective)), max(1, round(image.height * effective)))
         if effective < 1:
@@ -316,9 +318,25 @@ def compress_image_ratio(source, folder, ratio, protect_text, strip, check, tick
         if fmt == "JPEG" and original.format == "JPEG" and original.quantization:
             # Keep the source quantizers/chroma sampling instead of inflating a
             # quality-60/75 photo into quality-95, 4:4:4 after resizing it.
-            target.write_bytes(encode_source_jpeg(image, original, strip))
+            candidate = encode_source_jpeg(image, original, strip)
         else:
-            target.write_bytes(encoded(image, fmt, 95, strip))
+            candidate = encoded(image, fmt, 95, strip)
+        if (
+            target_bytes is not None
+            and len(candidate) > target_bytes
+            and fmt in {"JPEG", "WEBP"}
+            and not protect_text
+            and (intensive or not text_like(image))
+        ):
+            qualities = (88, 80, 72, 64, 56) if intensive else (88, 80)
+            for quality in qualities:
+                check()
+                alternative = encoded(image, fmt, quality, strip)
+                if len(alternative) < len(candidate):
+                    candidate = alternative
+                if len(candidate) <= target_bytes:
+                    break
+        target.write_bytes(candidate)
         check()
         tick(0.9)
         with Image.open(target) as verify:

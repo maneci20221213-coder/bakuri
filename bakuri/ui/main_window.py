@@ -2,6 +2,7 @@
 
 import sys, os, threading
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 from build_channel import DEVELOPMENT, SETTINGS_APP
 from user_messages import friendly_error
@@ -35,7 +36,7 @@ from bakuri.application.progress import ProgressEstimate
 from settings_ui import SettingsDialog
 from theme import icon
 from help_ui import HelpDialog
-from work_ui import read_options
+from work_ui import CompressionDialog
 from .events import Events
 from .quick_popup import QuickPopup
 from .main_view import build_main_view
@@ -65,6 +66,7 @@ class Window(QWidget):
         self.control = None
         self.estimate = ProgressEstimate()
         self.compression_rows = []
+        self.active_compression = None
         self.job_kind = "convert"
         self.settings = QSettings("Bakuri", SETTINGS_APP)
         first_run = initialize_settings(self)
@@ -291,8 +293,9 @@ class Window(QWidget):
             saved_layout = hwpx_image_mode(self.settings)
             if saved_layout != previous_layout:
                 self.hwpx_layout.setCurrentIndex(self.hwpx_layout.findData(saved_layout))
+        options = compression_options(self.settings)
         self.compression_profile.setCurrentIndex(
-            self.compression_profile.findData(read_options(self.settings)["profile"])
+            self.compression_profile.findData("target" if options.target_bytes else options.profile)
         )
 
     def receive(self, selection):
@@ -363,8 +366,6 @@ class Window(QWidget):
             QMessageBox.information(self, "파일 선택", "변환할 파일의 체크박스를 선택해 주세요.")
             return
         if self.fmt.currentText() == "용량 축소":
-            if not self.compression_profile.isHidden():
-                self.settings.setValue("compress_profile", self.compression_profile.currentData())
             self.start_compression(paths)
             return
         if (
@@ -489,16 +490,51 @@ class Window(QWidget):
         except ValueError as error:
             QMessageBox.information(self, "변환 설정", str(error))
             return
-        options = read_options(self.settings)
-        self.compression_profile.setCurrentIndex(
-            self.compression_profile.findData(options["profile"])
+        hwpx_only = all(Path(path).suffix.lower() == ".hwpx" for path in paths)
+        options = compression_options(self.settings)
+        target_selected = self.compression_profile.currentData() == "target"
+        ask = not hwpx_only and (
+            target_selected if anchor is None else options.target_bytes is not None
         )
+        if ask:
+            self.popup.hide()
+            dialog = CompressionDialog(self.settings, self, target_selected=anchor is None)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            options = compression_options(self.settings)
+        elif hwpx_only:
+            options = replace(options, target_bytes=None)
+        elif anchor is None:
+            self.settings.setValue("compress_mode", "ratio")
+            self.settings.setValue("compress_profile", self.compression_profile.currentData())
+            options = compression_options(self.settings)
+        if not hwpx_only:
+            self.compression_profile.setCurrentIndex(
+                self.compression_profile.findData(
+                    "target" if options.target_bytes else options.profile
+                )
+            )
         files = self.files.inputs_for(paths)
         choices = self.multi_image_choices(files)
         if choices is None:
             return
-        request = CompressionRequest(files, compression_options(self.settings), choices, location)
+        request = CompressionRequest(files, options, choices, location)
         self.begin_job(request, "compress", anchor)
+
+    def retry_target_compression(self, request, rows, intensive):
+        missed = {row["source"] for row in rows if row["status"] == "목표 미달"}
+        files = tuple(file for file in request.files if str(Path(file.path).resolve()) in missed)
+        if not files:
+            return
+        selected = {file.path for file in files}
+        choices = tuple(choice for choice in request.multi_images if choice.path in selected)
+        options = replace(
+            request.options,
+            intensive=request.options.intensive or intensive,
+            accept_oversize=not intensive,
+            protect_text=request.options.protect_text and not intensive,
+        )
+        self.begin_job(CompressionRequest(files, options, choices, request.location), "compress")
 
     def begin_job(self, operation, kind, anchor=None):
         if self.updater.installing:
@@ -527,6 +563,7 @@ class Window(QWidget):
         self.popup.hide()
         self.busy = True
         self.job_kind = kind
+        self.active_compression = operation if isinstance(operation, CompressionRequest) else None
         self.control = JobControl(self.bus.progress.emit, self.bus.measured.emit)
         control = self.control
         self.estimate = ProgressEstimate()

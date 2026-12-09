@@ -125,10 +125,14 @@ def build_main_view(self):
     row.addWidget(self.hwpx_layout)
     self.compression_profile = QComboBox()
     add_profiles(self.compression_profile)
+    self.compression_profile.addItem("목표 용량…", "target")
     self.compression_profile.setMinimumWidth(140)
     self.compression_profile.setMaximumWidth(260)
+    compression = read_options(self.settings)
     self.compression_profile.setCurrentIndex(
-        self.compression_profile.findData(read_options(self.settings)["profile"])
+        self.compression_profile.findData(
+            "target" if compression["target_bytes"] is not None else compression["profile"]
+        )
     )
     self.compression_profile.hide()
     row.addWidget(self.compression_profile)

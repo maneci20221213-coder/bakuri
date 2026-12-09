@@ -41,8 +41,10 @@ def conversion_options(
 
 def compression_options(settings: SettingsStore) -> CompressionOptions:
     profile = settings.value("compress_profile", "p80")
+    target = settings.value("compress_target_bytes", 5_000_000, type=int)
     return CompressionOptions(
         profile if profile in RATIO_PROFILES else "p80",
         settings.value("compress_protect", False, type=bool),
         settings.value("compress_strip", False, type=bool),
+        target if settings.value("compress_mode") == "target" and target > 0 else None,
     )

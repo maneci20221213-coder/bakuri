@@ -90,11 +90,12 @@ class CompressionOptions:
     profile: str = "p80"
     protect_text: bool = False
     strip_metadata: bool = False
+    target_bytes: int | None = None
+    intensive: bool = False
+    accept_oversize: bool = False
 
     def as_kwargs(self):
-        return dict(
-            profile=self.profile, protect_text=self.protect_text, strip_metadata=self.strip_metadata
-        )
+        return {name: getattr(self, name) for name in self.__dataclass_fields__}
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +182,7 @@ class CompressionRow:
     output: str = ""
     status: str = "축소 효과 없음"
     detail: str = ""
+    candidate_size: int | None = None
 
     def as_dict(self):
         return {name: getattr(self, name) for name in self.__dataclass_fields__}

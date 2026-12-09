@@ -11,7 +11,17 @@ from .pdf import compress_pdf
 from .hwpx import compress_hwpx
 
 
-def compress(files, profile="p80", protect_text=False, strip_metadata=False, control=None):
+def compress(
+    files,
+    profile="p80",
+    protect_text=False,
+    strip_metadata=False,
+    control=None,
+    *,
+    target_bytes=None,
+    intensive=False,
+    accept_oversize=False,
+):
     if profile not in PROFILES:
         raise ValueError("알 수 없는 압축 설정입니다.")
     files = [Path(path).resolve() for path in files]
@@ -22,6 +32,23 @@ def compress(files, profile="p80", protect_text=False, strip_metadata=False, con
     control = control or JobControl()
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
+        if target_bytes is not None:
+            from .target import compress_to_limit
+
+            if type(target_bytes) is not int or target_bytes <= 0:
+                raise ValueError("목표 용량은 0보다 커야 합니다.")
+            compress_to_limit(
+                files,
+                folder,
+                target_bytes,
+                protect_text,
+                strip_metadata,
+                control,
+                intensive,
+                accept_oversize,
+            )
+            control.complete()
+            return list(control.outputs)
         for index, source in enumerate(files):
             control.check()
             before = source.stat().st_size

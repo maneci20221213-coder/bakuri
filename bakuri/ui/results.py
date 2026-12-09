@@ -59,7 +59,9 @@ class ResultsPresenter:
         buttons.addWidget(folder)
         if result["rows"]:
             details = QPushButton("파일별 상세 결과")
-            details.clicked.connect(lambda: CompressionResults(result["rows"], dialog).exec())
+            details.clicked.connect(
+                lambda: self.show_compression_details(result["rows"], dialog, result.get("retry"))
+            )
             buttons.addWidget(details)
         close = QPushButton("닫기")
         close.clicked.connect(dialog.accept)
@@ -70,9 +72,15 @@ class ResultsPresenter:
     def status_link(self, link):
         window = self.window
         if link == "details":
-            CompressionResults(window.compression_rows, window).exec()
+            retry = (window.last_result or {}).get("retry")
+            self.show_compression_details(window.compression_rows, window, retry)
         else:
             window.open_folders(window.output_folders)
+
+    @staticmethod
+    def show_compression_details(rows, parent, retry=None):
+        options = {"retry": retry} if retry else {}
+        CompressionResults(rows, parent, **options).exec()
 
     def open_folders(self, folders):
         window = self.window
@@ -109,6 +117,8 @@ class ResultsPresenter:
             result = dict(paths=result, rows=[], outcome="done", error="", kind="convert")
         paths = result["paths"]
         outcome = result["outcome"]
+        request = window.active_compression
+        window.active_compression = None
         window.reset()
         window.compression_rows = result.get("rows", [])
         window.output_folders = list(dict.fromkeys(str(Path(p).parent) for p in paths))
@@ -119,13 +129,19 @@ class ResultsPresenter:
             if outcome == "cancelled"
             else "작업 실패 · " + saved if outcome == "failed" else saved
         )
-        failed = 0
+        failed = missed = 0
         if result.get("kind") == "compress":
             failed = sum(
                 row["status"] in {"축소 효과 없음", "건너뜀", "실패"}
                 for row in window.compression_rows
             )
             summary += f" · 실패 {failed}개"
+            missed = sum(row["status"] == "목표 미달" for row in window.compression_rows)
+            if missed:
+                summary += f" · 목표 미달 {missed}개"
+            already = sum(row["status"] == "이미 목표 이하" for row in window.compression_rows)
+            if already:
+                summary += f" · 이미 목표 이하 {already}개"
             from tray_results import compression_savings
 
             savings = compression_savings(window.compression_rows)
@@ -156,8 +172,13 @@ class ResultsPresenter:
             summary,
             window.output_folders,
             window.compression_rows,
-            warning=outcome == "failed" or failed > 0,
+            warning=outcome == "failed" or failed > 0 or missed > 0,
         )
+        if outcome == "done" and request and request.options.target_bytes:
+            rows = tuple(window.compression_rows)
+            window.last_result["retry"] = lambda intensive: window.retry_target_compression(
+                request, rows, intensive
+            )
         if outcome == "done":
             self.toast.progress_bar.setValue(100)
             self.toast.progress_bar.show()

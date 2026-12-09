@@ -27,6 +27,7 @@ GROUPS = {
     ],
     "compress": [
         "test_compression",
+        "test_attachment_compression",
         "test_hwpx_compression",
         "test_ratios",
         "test_jpeg_regressions",

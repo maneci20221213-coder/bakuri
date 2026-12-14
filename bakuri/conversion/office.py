@@ -4,7 +4,7 @@ from pathlib import Path
 import codecs, csv
 import fitz
 from image_inputs import stage_images, page_sizes, frames, save_png
-from bakuri.domain.formats import PHOTO_SHEET_ROWS, WORDS, PRESENTATIONS, SPREADSHEETS
+from bakuri.domain.formats import PHOTO_SHEET_COLUMNS, WORDS, PRESENTATIONS, SPREADSHEETS
 
 
 def text_import_options(src):
@@ -73,7 +73,7 @@ class OfficeSession:
             register_hancom(app)
         return app
 
-    def image_document(self, paths, dest, folder, mode, progress):
+    def image_document(self, paths, dest, folder, mode, progress, *, image_placement="inline"):
         from hancom_images import create_document, compact_document
 
         entries = stage_images(
@@ -84,13 +84,14 @@ class OfficeSession:
             advance=lambda fraction: self.advance(0.35 * fraction, "이미지 준비"),
         )
         self.check()
-        if mode in PHOTO_SHEET_ROWS:
+        if mode in PHOTO_SHEET_COLUMNS:
             from .photo_sheet import write_photo_sheet
 
             write_photo_sheet(
                 dest,
                 entries,
-                PHOTO_SHEET_ROWS[mode],
+                PHOTO_SHEET_COLUMNS[mode],
+                image_placement,
                 self.check,
                 lambda fraction: self.advance(0.35 + 0.6 * fraction, "사진대지 만들기"),
             )
@@ -100,7 +101,7 @@ class OfficeSession:
             self.hwp(),
             entries,
             dest,
-            "inline" if pdf_pages else mode,
+            mode,
             progress,
             checkpoint=self.check,
             advance=lambda fraction: self.advance(0.35 + 0.6 * fraction, "한글 그림 넣기"),
@@ -109,7 +110,7 @@ class OfficeSession:
             self.check()
             from pdf_pages import paginate
 
-            paginate(dest, entries, page_sizes(paths))
+            paginate(dest, entries, page_sizes(paths), background=mode == "background")
             self.check()
         compact_document(dest, self.check)
 

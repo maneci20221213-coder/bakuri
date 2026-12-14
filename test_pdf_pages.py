@@ -1,7 +1,7 @@
 import unittest,tempfile,zipfile
 from pathlib import Path
 import xml.etree.ElementTree as E
-from pdf_pages import paginate,fit_page,HP,OPF,q
+from pdf_pages import paginate,fit_page,HH,HP,OPF,q
 class PdfPageTests(unittest.TestCase):
  def test_mixed_orientation_and_ratio(self):
   with tempfile.TemporaryDirectory() as d:
@@ -78,6 +78,21 @@ class HancomPackagingRegressionTests(unittest.TestCase):
     realistic_package(Path(path),self.pictures)
     with zipfile.ZipFile(path) as z:files={n:z.read(n) for n in z.namelist()}
     for i,picture in enumerate(self.pictures):files[f'BinData/image{i}.png']=picture[2]
+    if self.pictures[0][1]=='background':
+     section=E.fromstring(files['Contents/section0.xml'])
+     for paragraph in section.iter(q(HP,'run')):
+      inline=paragraph.find(q(HP,'pic'))
+      if inline is not None:paragraph.remove(inline)
+     header=E.Element(q(HH,'head'),secCnt='1')
+     fills=E.SubElement(header,q(HH,'borderFills'))
+     hc='http://www.hancom.co.kr/hwpml/2011/core'
+     for i in range(len(self.pictures)):
+      fill=E.SubElement(fills,q(HH,'borderFill'),id=str(i+1))
+      E.SubElement(fill,q(HH,'leftBorder'),type='SOLID')
+      brush=E.SubElement(E.SubElement(fill,q(hc,'fillBrush')),q(hc,'imgBrush'),mode='TOTAL')
+      E.SubElement(brush,q(hc,'img'),binaryItemIDRef=f'image{i}')
+     files['Contents/section0.xml']=E.tostring(section)
+     files['Contents/header.xml']=E.tostring(header)
     with zipfile.ZipFile(path,'w') as z:
      for n,data in files.items():z.writestr(n,data)
     return True
@@ -85,15 +100,28 @@ class HancomPackagingRegressionTests(unittest.TestCase):
    d=Path(d);pdf=d/'mixed.pdf';dest=d/'output.hwpx';stage=d/'stage';stage.mkdir()
    with fitz.open() as doc:
     doc.new_page(width=300,height=600);doc.new_page(width=800,height=400);doc.save(pdf)
-   original=pdf.read_bytes();session=OfficeSession();app=SavedByHancom()
-   with patch.object(session,'hwp',return_value=app):session.image_document([pdf],dest,stage,'background',lambda s:None)
-   self.assertEqual(pdf.read_bytes(),original)
-   with zipfile.ZipFile(dest) as z:
-    self.assertEqual([n for n in z.namelist() if n.startswith('Contents/section')],['Contents/section0.xml','Contents/section1.xml'])
-    for i,direction in enumerate(['WIDELY','NARROWLY']):
-     section=E.fromstring(z.read(f'Contents/section{i}.xml'))
-     self.assertEqual(next(section.iter(q(HP,'pagePr'))).get('landscape'),direction)
-     self.assertFalse(list(section.iter(q(HP,'tbl'))))
-     size=next(section.iter(q(HP,'pic'))).find(q(HP,'sz'))
-     self.assertEqual((int(size.get('width')),int(size.get('height'))),[(30000,60000),(80000,40000)][i])
-   self.assertTrue(all(picture[1]=='inline' for picture in app.pictures))
+   original=pdf.read_bytes()
+   for mode in ('inline','background'):
+    with self.subTest(mode=mode):
+     session=OfficeSession();app=SavedByHancom()
+     with patch.object(session,'hwp',return_value=app):session.image_document([pdf],dest,stage,mode,lambda s:None)
+     self.assertEqual(pdf.read_bytes(),original)
+     with zipfile.ZipFile(dest) as z:
+      self.assertEqual([n for n in z.namelist() if n.startswith('Contents/section')],['Contents/section0.xml','Contents/section1.xml'])
+      for i,direction in enumerate(['WIDELY','NARROWLY']):
+       section=E.fromstring(z.read(f'Contents/section{i}.xml'))
+       self.assertEqual(next(section.iter(q(HP,'pagePr'))).get('landscape'),direction)
+       if mode=='background':
+        table,=section.iter(q(HP,'tbl'))
+        self.assertFalse(list(section.iter(q(HP,'pic'))))
+        cell,=table.iter(q(HP,'tc'))
+        self.assertEqual(cell.find(q(HP,'cellAddr')).get('rowAddr'),'0')
+        self.assertEqual(cell.get('borderFillIDRef'),str(i+1))
+        self.assertEqual(table.find(q(HP,'pos')).get('vertRelTo'),'PAPER')
+        self.assertEqual(cell.find(q(HP,'cellSz')).attrib,dict(zip(('width','height'), map(str,[(30000,60000),(80000,40000)][i]))))
+        size=table.find(q(HP,'sz'))
+       else:
+        self.assertFalse(list(section.iter(q(HP,'tbl'))))
+        size=next(section.iter(q(HP,'pic'))).find(q(HP,'sz'))
+       self.assertEqual((int(size.get('width')),int(size.get('height'))),[(30000,60000),(80000,40000)][i])
+     self.assertTrue(all(picture[1]==mode for picture in app.pictures))

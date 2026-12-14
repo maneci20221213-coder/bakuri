@@ -10,13 +10,13 @@ from zipfile import ZipFile
 import fitz
 from PIL import Image
 
-from bakuri.conversion.photo_sheet import HC, PACKAGE, SECTION, TEMPLATE
+from bakuri.conversion.photo_sheet import HC, HEADER, PACKAGE, SECTION, TEMPLATE
 from bakuri.conversion.service import convert
-from pdf_pages import HP, OPF, q
+from pdf_pages import HH, HP, OPF, q
 
 
 class PhotoSheetTests(unittest.TestCase):
-    def test_image_and_multipage_pdf_keep_order_and_fill_one_or_two_rows(self):
+    def test_image_and_multipage_pdf_keep_order_and_combine_without_merge_requested(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
             photo = folder / "현장 사진.jpg"
@@ -27,26 +27,27 @@ class PhotoSheetTests(unittest.TestCase):
                     page = document.new_page(width=width, height=height)
                     page.insert_text((10, 30), "Sample page")
                 document.save(pdf)
-            for rows in (1, 2):
-                with self.subTest(rows=rows):
-                    mode = f"photo_sheet_{rows}"
-                    result = convert([photo, pdf], "hwpx", merge=True, image_mode=mode)[0]
+            for columns in (1, 2):
+                with self.subTest(columns=columns):
+                    mode = f"photo_sheet_{columns}"
+                    (result,) = convert([photo, pdf], "hwpx", image_mode=mode)
                     self.assertRegex(Path(result).name, r"^사진대지\(현장_통합본\)(?:_1)?\.hwpx$")
-                    self.verify_document(result, rows, [(130, 80), (300, 600), (600, 300)])
+                    self.verify_document(result, columns, [(130, 80), (300, 600), (600, 300)])
                     with ZipFile(result) as archive:
                         self.assertEqual(archive.read("BinData/image1.jpeg"), photo.read_bytes())
             result = convert([pdf], "hwpx", image_mode="photo_sheet_2")[0]
             self.assertEqual(Path(result).name, "사진대지(현장 자료).hwpx")
             self.verify_document(result, 2, [(300, 600), (600, 300)])
 
-    def verify_document(self, result, rows, pixels):
+    def verify_document(self, result, columns, pixels):
         with ZipFile(result) as archive:
             self.assertIsNone(archive.testzip())
             section = ET.fromstring(archive.read(SECTION))
             package = ET.fromstring(archive.read(PACKAGE))
             manifest = package.find(q(OPF, "manifest"))
             entries = {item.get("id"): item.get("href") for item in manifest}
-            page_count = (len(pixels) + rows - 1) // rows
+            capacity = columns * columns
+            page_count = (len(pixels) + capacity - 1) // capacity
             self.assertEqual(
                 [p.get("pageBreak") for p in list(section)[::2]], ["0"] + ["1"] * (page_count - 1)
             )
@@ -55,7 +56,24 @@ class PhotoSheetTests(unittest.TestCase):
             )
             tables = list(section.iter(q(HP, "tbl")))
             self.assertEqual(len(tables), page_count)
-            self.assertTrue(all(len(table.findall(q(HP, "tr"))) == 2 * rows for table in tables))
+            for index, table in enumerate(tables):
+                count = min(capacity, len(pixels) - index * capacity)
+                rows = table.findall(q(HP, "tr"))
+                self.assertEqual(int(table.get("colCnt")), columns)
+                self.assertEqual(len(rows), 2 * ((count + columns - 1) // columns))
+                for row_number, row in enumerate(rows):
+                    cells = row.findall(q(HP, "tc"))
+                    self.assertEqual(len(cells), columns)
+                    for col_number, cell in enumerate(cells):
+                        address = cell.find(q(HP, "cellAddr"))
+                        self.assertEqual(
+                            address.attrib, {"rowAddr": str(row_number), "colAddr": str(col_number)}
+                        )
+                        slot = row_number // 2 * columns + col_number
+                        self.assertEqual(
+                            bool(list(cell.iter(q(HP, "pic")))),
+                            row_number % 2 == 0 and slot < count,
+                        )
             pictures = list(section.iter(q(HP, "pic")))
             self.assertEqual(len(pictures), len(pixels))
             for index, (picture, size) in enumerate(zip(pictures, pixels, strict=True), start=1):
@@ -66,6 +84,64 @@ class PhotoSheetTests(unittest.TestCase):
                 dimensions = picture.find(q(HP, "sz"))
                 width, height = int(dimensions.get("width")), int(dimensions.get("height"))
                 self.assertAlmostEqual(width / height, size[0] / size[1], delta=0.001)
+
+    def test_two_column_photo_sheets_paginate_without_a_blank_page(self):
+        with TemporaryDirectory() as directory:
+            paths = [Path(directory) / f"photo{i}.png" for i in range(5)]
+            sizes = [(130 + i, 80) for i in range(len(paths))]
+            for path, size in zip(paths, sizes, strict=True):
+                Image.new("RGB", size, "red").save(path)
+            (result,) = convert(paths, "hwpx", image_mode="photo_sheet_2")
+            self.verify_document(result, 2, sizes)
+
+    def test_background_is_attached_to_photo_cells_instead_of_picture_objects(self):
+        with TemporaryDirectory() as directory:
+            paths = [Path(directory) / f"photo{i}.png" for i in range(3)]
+            sizes = [(130, 80), (80, 130), (100, 100)]
+            for path, size in zip(paths, sizes, strict=True):
+                Image.new("RGB", size, "red").save(path)
+            (result,) = convert(
+                paths, "hwpx", image_mode="photo_sheet_2", image_placement="background"
+            )
+            with ZipFile(result) as archive:
+                section = ET.fromstring(archive.read(SECTION))
+                header = ET.fromstring(archive.read(HEADER))
+                self.assertFalse(list(section.iter(q(HP, "pic"))))
+                fills = {
+                    fill.get("id"): list(fill.iter(q(HC, "img")))
+                    for fill in header.iter(q(HH, "borderFill"))
+                }
+                rows = list(section.iter(q(HP, "tr")))
+                photo_cells = [cell for row in rows[::2] for cell in row]
+                self.assertFalse(fills[photo_cells[-1].get("borderFillIDRef")])
+                for number, (cell, original_size) in enumerate(
+                    zip(photo_cells[:3], sizes, strict=True), start=1
+                ):
+                    (image,) = fills[cell.get("borderFillIDRef")]
+                    self.assertEqual(image.get("binaryItemIDRef"), f"image{number}")
+                    with Image.open(
+                        BytesIO(archive.read(f"BinData/image{number}.png"))
+                    ) as embedded:
+                        size = cell.find(q(HP, "cellSz"))
+                        self.assertAlmostEqual(
+                            embedded.width / embedded.height,
+                            int(size.get("width")) / int(size.get("height")),
+                            delta=0.006,
+                        )
+                        x, y = (embedded.width - original_size[0]) // 2, (
+                            embedded.height - original_size[1]
+                        ) // 2
+                        self.assertEqual(
+                            embedded.crop(
+                                (x, y, x + original_size[0], y + original_size[1])
+                            ).tobytes(),
+                            Image.new("RGB", original_size, "red").tobytes(),
+                        )
+                self.assertTrue(
+                    all(
+                        not fills[cell.get("borderFillIDRef")] for row in rows[1::2] for cell in row
+                    )
+                )
 
     def test_blank_template_contains_only_generic_title_and_no_photos(self):
         with ZipFile(TEMPLATE) as archive:

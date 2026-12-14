@@ -10,10 +10,11 @@ from bakuri.domain.formats import (
     HANCOM,
     CAD,
     HWPX_PICTURE_INPUTS,
-    PHOTO_SHEET_ROWS,
+    PHOTO_SHEET_COLUMNS,
     SUPPORTED,
     can_convert,
     can_merge,
+    combines_photo_sheet,
 )
 from bakuri.domain.models import InputFile, OutputLocation, SheetsRequest
 from bakuri.application.control import JobControl
@@ -32,6 +33,7 @@ def convert(
     control=None,
     *,
     orientation="auto",
+    image_placement="inline",
     output_mode="source",
     output_folder="",
     source_folders=None,
@@ -45,6 +47,7 @@ def convert(
         raise ValueError("파일을 추가해 주세요.")
     if fmt not in {"png", "jpeg", "pdf", "hwpx", "xlsx", "docx", "pptx"}:
         raise ValueError("지원하지 않는 출력 형식")
+    merge = merge or combines_photo_sheet(files, fmt, image_mode)
     if merge and fmt not in {"pdf", "hwpx", "pptx", "xlsx"}:
         raise ValueError("합치기는 PDF·PPTX 또는 이미지의 HWPX 변환만 가능합니다.")
     if merge and not can_merge(files, fmt):
@@ -75,7 +78,8 @@ def convert(
                 SheetsRequest(tuple(InputFile(p) for p in files), merge=True), control
             )
     publish = control.publish
-    photo_sheet = fmt == "hwpx" and image_mode in PHOTO_SHEET_ROWS
+    photo_sheet = fmt == "hwpx" and image_mode in PHOTO_SHEET_COLUMNS
+    image_options = {"image_placement": image_placement} if photo_sheet else {}
     with (
         control.save_to(location, first_folder),
         OfficeSession() as session,
@@ -98,7 +102,14 @@ def convert(
 
                 merge_documents(session.hwp(), files, temp, session.check, session.advance)
             else:
-                session.image_document(files, temp, td, image_mode, message)
+                session.image_document(
+                    files,
+                    temp,
+                    td,
+                    image_mode,
+                    message,
+                    **image_options,
+                )
                 if photo_sheet:
                     destination = destination.with_name(f"사진대지({destination.stem}).hwpx")
             control.check()
@@ -129,7 +140,14 @@ def convert(
                 elif fmt == "docx" and src.suffix.lower() in IMAGES | {".pdf"}:
                     session.word_document(src, temp, td, dpi)
                 elif fmt == "hwpx" and src.suffix.lower() in HWPX_PICTURE_INPUTS:
-                    session.image_document([src], temp, td, image_mode, message)
+                    session.image_document(
+                        [src],
+                        temp,
+                        td,
+                        image_mode,
+                        message,
+                        **image_options,
+                    )
                     if photo_sheet:
                         destination = src.with_name(f"사진대지({src.stem}).hwpx")
                 elif fmt in {"hwpx", "xlsx", "docx"}:

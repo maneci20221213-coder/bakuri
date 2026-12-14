@@ -24,6 +24,7 @@ from bakuri.domain.formats import (
     SUPPORTED,
     can_convert,
     can_merge,
+    combines_photo_sheet,
     IMAGES,
     HWPX_PICTURE_INPUTS,
     PAGE_SPLIT_INPUTS,
@@ -242,8 +243,10 @@ class Window(QWidget):
         self.pdf_pages.setVisible(single_pdf)
         self.pdf_pages.setEnabled(single_pdf)
         splitting = format in {"페이지 나누기", "시트 합치기", "시트 나누기"}
-        self.individual.setVisible(not splitting)
-        self.merge.setVisible(not single_pdf and not splitting)
+        photo_merge = combines_photo_sheet(paths, format, self.hwpx_layout.currentData())
+        self.individual.setVisible(not splitting and not photo_merge)
+        self.merge.setVisible(not single_pdf and not splitting and not photo_merge)
+        self.photo_sheet_save.setVisible(photo_merge)
         self.individual.setText("전체 저장" if single_pdf else "각각 저장")
         allowed = can_merge(paths, format)
         self.merge.setEnabled(allowed)
@@ -285,12 +288,10 @@ class Window(QWidget):
         }.get(mode, "결과 하나는 원본 폴더, 여러 개는 새 폴더에 저장")
 
     def open_settings(self):
-        previous_layout = hwpx_image_mode(self.settings)
         if SettingsDialog(self).exec() == QDialog.Accepted:
             self.status.setText(self.output_location_text())
             saved_layout = hwpx_image_mode(self.settings)
-            if saved_layout != previous_layout:
-                self.hwpx_layout.setCurrentIndex(self.hwpx_layout.findData(saved_layout))
+            self.hwpx_layout.setCurrentIndex(self.hwpx_layout.findData(saved_layout))
         self.compression_profile.setCurrentIndex(
             self.compression_profile.findData(read_options(self.settings)["profile"])
         )
@@ -428,6 +429,7 @@ class Window(QWidget):
         except ValueError as error:
             QMessageBox.information(self, "변환 설정", str(error))
             return
+        merge = merge or combines_photo_sheet(paths, fmt, options.image_mode)
         request = ConversionRequest(files, fmt, merge, options, choices)
         self.begin_job(request, "convert", anchor)
 

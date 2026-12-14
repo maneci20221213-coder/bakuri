@@ -6,7 +6,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 from uuid import uuid4
-from .formats import HWPX_IMAGE_MODES
+from .formats import HWPX_IMAGE_MODES, HWPX_IMAGE_PLACEMENTS
 
 
 class OutputFormat(StrEnum):
@@ -63,11 +63,15 @@ class ConversionOptions:
     orientation: str = "auto"
     output_mode: str = "smart"
     output_folder: str = ""
+    image_placement: str = "inline"
 
     def __post_init__(self):
         if not 1 <= self.dpi <= 1200:
             raise ValueError("이미지 해상도 설정을 확인해 주세요.")
-        if self.image_mode not in HWPX_IMAGE_MODES:
+        if (
+            self.image_mode not in HWPX_IMAGE_MODES
+            or self.image_placement not in HWPX_IMAGE_PLACEMENTS
+        ):
             raise ValueError("이미지 배치 설정을 확인해 주세요.")
 
         if self.orientation not in {"auto", "landscape", "portrait"}:
@@ -79,7 +83,12 @@ class ConversionOptions:
         return OutputLocation(self.output_mode, self.output_folder)
 
     def as_kwargs(self, *, include_location=True):
-        options = dict(dpi=self.dpi, image_mode=self.image_mode, orientation=self.orientation)
+        options = dict(
+            dpi=self.dpi,
+            image_mode=self.image_mode,
+            orientation=self.orientation,
+            image_placement=self.image_placement,
+        )
         if include_location:
             options.update(output_mode=self.output_mode, output_folder=self.output_folder)
         return options

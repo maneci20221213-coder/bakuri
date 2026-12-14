@@ -37,27 +37,52 @@ class RequestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "photo.png"
             Image.new("RGB", (30, 20), "red").save(source)
+            second = source.with_name("second.png")
+            second.write_bytes(source.read_bytes())
             window = Window()
             previous = window.settings.value("image_mode", "background")
+            previous_layout = window.settings.value("hwpx_output_layout")
             try:
-                window.settings.setValue("image_mode", "photo_sheet_2")
-                window.files.add_paths([str(source)])
+                window.settings.setValue("image_mode", "background")
+                window.settings.setValue("hwpx_output_layout", "photo_sheet_2")
+                window.files.add_paths([str(source), str(second)])
                 window.fmt.setCurrentText("HWPX")
                 self.assertFalse(window.hwpx_layout.isHidden())
                 window.hwpx_layout.setCurrentIndex(window.hwpx_layout.findData("photo_sheet_1"))
-                window.quick_paths = [str(source)]
+                self.assertTrue(window.individual.isHidden())
+                self.assertFalse(window.photo_sheet_save.isHidden())
+                window.quick_paths = [str(source), str(second)]
                 with patch.object(window, "begin_job") as begin:
                     window.start()
                     self.assertEqual(begin.call_args.args[0].options.image_mode, "photo_sheet_1")
+                    self.assertEqual(begin.call_args.args[0].options.image_placement, "background")
+                    self.assertTrue(begin.call_args.args[0].merge)
                     window.quick_selected("hwpx")
                     self.assertEqual(begin.call_args.args[0].options.image_mode, "photo_sheet_2")
-                self.assertEqual(window.settings.value("image_mode"), "photo_sheet_2")
+                    self.assertEqual(begin.call_args.args[0].options.image_placement, "background")
+                    window.hwpx_layout.setCurrentIndex(window.hwpx_layout.findData("default"))
+                    window.start()
+                    self.assertEqual(begin.call_args.args[0].options.image_mode, "background")
+                    self.assertFalse(begin.call_args.args[0].merge)
+                self.assertEqual(window.settings.value("hwpx_output_layout"), "photo_sheet_2")
                 window.fmt.setCurrentText("PDF")
                 self.assertTrue(window.hwpx_layout.isHidden())
             finally:
                 window.settings.setValue("image_mode", previous)
+                if previous_layout is None:
+                    window.settings.remove("hwpx_output_layout")
+                else:
+                    window.settings.setValue("hwpx_output_layout", previous_layout)
                 window.tray.hide()
                 window.deleteLater()
+
+    def test_old_photo_sheet_setting_keeps_the_default_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "prefs.ini"), QSettings.IniFormat)
+            settings.setValue("image_mode", "photo_sheet_2")
+            options = conversion_options(settings)
+            self.assertEqual(options.image_mode, "photo_sheet_2")
+            self.assertEqual(options.image_placement, "background")
 
     def test_startup_error_remains_friendly_without_imported_qt(self):
         import app

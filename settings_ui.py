@@ -29,6 +29,7 @@ from bakuri.domain.quick_actions import ACTIONS, DIRECTIONS, PROFILES
 from build_channel import DEFAULT_HOTKEY, DEVELOPMENT
 from user_messages import friendly_error
 from work_ui import add_hwpx_layouts, add_profiles, read_options
+from bakuri.application.settings import hwpx_image_placement
 
 
 class ShortcutEdit(QLineEdit):
@@ -239,8 +240,13 @@ class SettingsDialog(QDialog):
         self.dpi.setCurrentText(str(settings.value("dpi", 150, type=int)))
         form.addRow("PDF·CAD 이미지 해상도", self.dpi)
         self.image_mode = QComboBox()
-        add_hwpx_layouts(self.image_mode, settings)
-        form.addRow("이미지·PDF → 한글 기본 배치", self.image_mode)
+        self.image_mode.addItem("표 배경으로 채우기", "background")
+        self.image_mode.addItem("표 안에 이미지 넣기", "inline")
+        self.image_mode.setCurrentIndex(self.image_mode.findData(hwpx_image_placement(settings)))
+        form.addRow("한글 기본 배치", self.image_mode)
+        self.hwpx_layout = QComboBox()
+        add_hwpx_layouts(self.hwpx_layout, settings)
+        form.addRow("이미지·PDF → 한글 기본 서식", self.hwpx_layout)
 
         form = page("용량 축소")
         self.compress_profile = QComboBox()
@@ -317,6 +323,7 @@ class SettingsDialog(QDialog):
                 "output_mode": self.output_mode.currentData(),
                 "output_folder": self.output_folder.text(),
                 "image_mode": self.image_mode.currentData(),
+                "hwpx_output_layout": self.hwpx_layout.currentData(),
                 "compress_profile": self.compress_profile.currentData(),
                 "compress_protect": self.compress_protect.isChecked(),
                 "compress_strip": self.compress_strip.isChecked(),

@@ -5,8 +5,9 @@ from pathlib import Path
 IMAGES = {".png", ".jpg", ".jpeg", ".mpo", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".ico"}
 HWPX_PICTURE_INPUTS = IMAGES | {".pdf"}
 COMPRESSIBLE = HWPX_PICTURE_INPUTS | {".hwpx"}
-PHOTO_SHEET_ROWS = {"photo_sheet_1": 1, "photo_sheet_2": 2}
-HWPX_IMAGE_MODES = {"background", "inline", *PHOTO_SHEET_ROWS}
+PHOTO_SHEET_COLUMNS = {"photo_sheet_1": 1, "photo_sheet_2": 2}
+HWPX_IMAGE_PLACEMENTS = {"background", "inline"}
+HWPX_IMAGE_MODES = HWPX_IMAGE_PLACEMENTS | PHOTO_SHEET_COLUMNS.keys()
 HANCOM = {".hwp", ".hwpx"}
 SPREADSHEETS = {
     ".xls",
@@ -55,4 +56,13 @@ def can_merge(paths, fmt):
         or fmt.lower() == "hwpx"
         and bool(extensions)
         and (extensions <= HWPX_PICTURE_INPUTS or extensions <= HANCOM)
+    )
+
+
+def combines_photo_sheet(paths, fmt, mode):
+    return (
+        len(paths) > 1
+        and fmt.lower() == "hwpx"
+        and mode in PHOTO_SHEET_COLUMNS
+        and all(Path(path).suffix.lower() in HWPX_PICTURE_INPUTS for path in paths)
     )

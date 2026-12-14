@@ -2,7 +2,7 @@
 
 from typing import Protocol
 from bakuri.domain.models import CompressionOptions, ConversionOptions, OutputLocation
-from bakuri.domain.formats import HWPX_IMAGE_MODES
+from bakuri.domain.formats import HWPX_IMAGE_PLACEMENTS, PHOTO_SHEET_COLUMNS
 from bakuri.compression.profiles import RATIO_PROFILES
 
 
@@ -19,8 +19,13 @@ def output_location(settings: SettingsStore) -> OutputLocation:
 
 
 def hwpx_image_mode(settings: SettingsStore):
+    mode = settings.value("hwpx_output_layout", settings.value("image_mode", "background"))
+    return mode if mode in PHOTO_SHEET_COLUMNS else "default"
+
+
+def hwpx_image_placement(settings: SettingsStore):
     mode = settings.value("image_mode", "background")
-    return mode if mode in HWPX_IMAGE_MODES else "background"
+    return mode if mode in HWPX_IMAGE_PLACEMENTS else "background"
 
 
 def conversion_options(
@@ -30,12 +35,15 @@ def conversion_options(
     if dpi not in {96, 150, 200, 300}:
         dpi = 150
     location = output_location(settings)
+    placement = hwpx_image_placement(settings)
+    mode = hwpx_image_mode(settings) if image_mode is None else image_mode
     return ConversionOptions(
         dpi,
-        hwpx_image_mode(settings) if image_mode is None else image_mode,
+        placement if mode == "default" else mode,
         orientation,
         location.mode,
         location.folder,
+        placement,
     )
 
 

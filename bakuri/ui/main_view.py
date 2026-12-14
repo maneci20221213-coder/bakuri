@@ -152,6 +152,12 @@ def build_main_view(self):
     segment.addWidget(self.individual)
     segment.addWidget(self.merge)
     row.addLayout(segment)
+    self.photo_sheet_save = QLabel("한 문서로 저장")
+    self.photo_sheet_save.hide()
+    row.addWidget(self.photo_sheet_save)
+    self.hwpx_layout.currentIndexChanged.connect(
+        lambda: self.output_changed(self.fmt.currentText())
+    )
     self.pdf_pages = QPushButton("페이지 나누기 / 추출")
     self.pdf_pages.clicked.connect(lambda: self.start_pdf_pages(self.files.checked_paths()))
     self.pdf_pages.hide()

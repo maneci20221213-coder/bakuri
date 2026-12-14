@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as folder:
             request=begin.call_args.args[0]
         control=JobControl();execute(request,control)
         assert len(control.outputs)==2
-        group=source.parent.resolve()/'바꾸리 변환'
+        group=source.parent.resolve()/source.stem
         assert all(Path(p).parent==group and Path(p).is_file() for p in control.outputs)
         with patch.object(w,'begin_job') as begin:
             QTimer.singleShot(50,lambda:choose('primary'))

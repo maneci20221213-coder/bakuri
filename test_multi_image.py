@@ -141,7 +141,7 @@ class MultiImageTests(unittest.TestCase):
         execute(request, control)
         self.assertEqual(len(control.outputs), 2)
         for output in control.outputs:
-            self.assertEqual(Path(output).parent, self.path.parent.resolve() / "바꾸리 변환")
+            self.assertEqual(Path(output).parent, self.path.parent.resolve() / self.path.stem)
             with fitz.open(output) as pdf:
                 self.assertEqual(pdf[0].rect, fitz.paper_rect("a4-l"))
 

@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from merged_names import output_folder_stem
+
 
 class Cancelled(Exception):
     pass
@@ -48,11 +50,11 @@ class JobControl:
         self.callback(100, "완료")
 
     @contextmanager
-    def save_to(self, location, first_folder):
+    def save_to(self, location, first_folder, files):
         if location.mode == "source":
             yield
             return
-        publisher = _OutputLocation(self, location, Path(first_folder))
+        publisher = _OutputLocation(self, location, Path(first_folder), files)
         self._location = publisher
         try:
             yield
@@ -112,10 +114,14 @@ class JobControl:
 
 
 class _OutputLocation:
-    def __init__(self, control, location, first_folder):
+    def __init__(self, control, location, first_folder, files):
         self.control = control
         self.location = location
         self.first_folder = first_folder
+        self.folder_name = (
+            output_folder_stem(files) if location.mode in {"smart", "subfolder"} else ""
+        )
+        self.created_folders = {}
         self.group = None
         self.staging = None
         self.pending = None
@@ -127,7 +133,7 @@ class _OutputLocation:
         if self.location.mode == "custom":
             folder = Path(self.location.folder)
         elif self.location.mode == "subfolder":
-            folder = desired.parent / "바꾸리 변환"
+            folder = self._group_in(desired.parent, check)
         elif self.staging is None:
             # Save only the first result temporarily. Most conversion engines reuse their output path.
             staging = TemporaryDirectory(prefix="BakuriOutput-")
@@ -141,22 +147,25 @@ class _OutputLocation:
             return str(staged)
         else:
             if self.group is None:
-                self.group = self._new_group(check)
+                self.group = self._group_in(self.first_folder, check)
             self.flush(check)
             folder = self.group
         folder.mkdir(parents=True, exist_ok=True)
         return self.control._publish(source, folder / desired.name, check)
 
-    def _new_group(self, check):
+    def _group_in(self, parent, check):
+        if parent in self.created_folders:
+            return self.created_folders[parent]
         number = 0
         while True:
             check()
-            folder = self.first_folder / ("바꾸리 변환" if not number else f"바꾸리 변환_{number}")
+            folder = parent / (self.folder_name if not number else f"{self.folder_name}_{number}")
             try:
                 folder.mkdir()
             except FileExistsError:
                 number += 1
             else:
+                self.created_folders[parent] = folder
                 return folder
 
     def flush(self, check):
@@ -170,18 +179,17 @@ class _OutputLocation:
         self.pending = None
 
     def close(self):
-        if self.staging is None:
-            return
-        for row in self.control.rows:
-            if self.first_result and row["output"] == self.first_result[0]:
-                row["output"] = self.first_result[1]
-            elif self.pending and row["output"] == str(self.pending[0]):
-                row.update(
-                    output="", after=row["before"], status="실패", detail="저장할 수 없습니다."
-                )
-        self.staging.cleanup()
-        if self.group is not None and not self.control.outputs:
+        if self.staging is not None:
+            for row in self.control.rows:
+                if self.first_result and row["output"] == self.first_result[0]:
+                    row["output"] = self.first_result[1]
+                elif self.pending and row["output"] == str(self.pending[0]):
+                    row.update(
+                        output="", after=row["before"], status="실패", detail="저장할 수 없습니다."
+                    )
+            self.staging.cleanup()
+        for folder in self.created_folders.values():
             try:
-                self.group.rmdir()
+                folder.rmdir()
             except OSError:
                 pass

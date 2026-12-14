@@ -19,15 +19,14 @@ Operation = Callable[[JobControl], object]
 
 
 def execute(request: Request, control: JobControl):
-    first = (
-        request.file if isinstance(request, PdfPagesRequest) else next(iter(request.files), None)
-    )
-    if first is None:
+    inputs = (request.file,) if isinstance(request, PdfPagesRequest) else request.files
+    if not inputs:
         return _execute(request, control)
+    paths = tuple(Path(item.path) for item in inputs)
     location = (
         request.options.location if isinstance(request, ConversionRequest) else request.location
     )
-    with control.save_to(location, Path(first.path).resolve().parent):
+    with control.save_to(location, paths[0].resolve().parent, paths):
         _execute(request, control)
     return list(control.outputs)
 

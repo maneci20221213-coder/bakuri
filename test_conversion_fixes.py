@@ -12,6 +12,7 @@ from bakuri.application.runner import execute
 from bakuri.domain.models import (
     CompressionOptions,
     CompressionRequest,
+    ConversionOptions,
     ConversionRequest,
     InputFile,
     PdfPagesRequest,
@@ -30,12 +31,26 @@ class SmartOutputTests(unittest.TestCase):
             inputs = (InputFile(first), InputFile(second))
             (merged,) = execute(ConversionRequest(inputs, "pdf", True), JobControl())
             self.assertEqual(Path(merged).parent, root)
-            self.assertFalse((root / "바꾸리 변환").exists())
+            self.assertFalse((root / first.stem).exists())
 
-            for folder in ("바꾸리 변환", "바꾸리 변환_1"):
+            for folder in ("one", "one_1"):
                 outputs = execute(ConversionRequest(inputs, "pdf"), JobControl())
                 self.assertEqual([Path(path).parent for path in outputs], [root / folder] * 2)
                 self.assertEqual([Path(path).name for path in outputs], ["one.pdf", "two.pdf"])
+
+    def test_common_name_in_smart_and_explicit_subfolder_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            first, second = root / "오전 현장점검.png", root / "오후 현장점검.png"
+            for path in (first, second):
+                Image.new("RGB", (30, 50)).save(path)
+            inputs = (InputFile(first), InputFile(second))
+            for mode, name in (("smart", "현장점검"), ("subfolder", "현장점검_1")):
+                request = ConversionRequest(
+                    inputs, "pdf", options=ConversionOptions(output_mode=mode)
+                )
+                outputs = execute(request, JobControl())
+                self.assertEqual([Path(path).parent for path in outputs], [root / name] * 2)
 
     def test_one_pdf_can_generate_many_outputs_or_a_single_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -47,9 +62,9 @@ class SmartOutputTests(unittest.TestCase):
                 pdf.save(source)
             file = InputFile(source)
             images = execute(ConversionRequest((file,), "png"), JobControl())
-            self.assertEqual([Path(path).parent for path in images], [root / "바꾸리 변환"] * 3)
+            self.assertEqual([Path(path).parent for path in images], [root / "input"] * 3)
             pages = execute(PdfPagesRequest(file, every=2), JobControl())
-            self.assertEqual([Path(path).parent for path in pages], [root / "바꾸리 변환_1"] * 2)
+            self.assertEqual([Path(path).parent for path in pages], [root / "input_1"] * 2)
             (extracted,) = execute(
                 PdfPagesRequest(file, mode="extract", selection="3, 1"), JobControl()
             )
@@ -72,7 +87,7 @@ class SmartOutputTests(unittest.TestCase):
             )
             self.assertEqual(Path(result).parent, other)
             self.assertEqual([row["output"] for row in control.rows], ["", result])
-            self.assertFalse((root / "바꾸리 변환").exists())
+            self.assertEqual(set(root.iterdir()), {other, small})
 
 
 class PngSizeRegressionTests(unittest.TestCase):

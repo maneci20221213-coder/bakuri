@@ -186,7 +186,7 @@ class ConversionDestinationTests(unittest.TestCase):
    root=Path(folder);source=root/'source.jpg'
    Image.new('RGB',(80,40),'red').save(source)
    result=Path(convert([source],'pdf',orientation='portrait',output_mode='subfolder')[0])
-   self.assertEqual(result.parent,root.resolve()/'바꾸리 변환')
+   self.assertEqual(result.parent,root.resolve()/source.stem)
    with fitz.open(result) as pdf:
     page=pdf[0]
     self.assertEqual(page.rect,fitz.paper_rect('a4'))

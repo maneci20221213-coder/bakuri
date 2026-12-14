@@ -151,7 +151,7 @@ class SheetsTests(unittest.TestCase):
         request = SheetsRequest((InputFile(self.first),), sheets=("기준", "자료"))
         outputs = execute(request, JobControl())
         self.assertEqual([Path(path).name for path in outputs], ["one_기준.xlsx", "one_자료.xlsx"])
-        self.assertTrue(all(Path(path).parent == self.root / "바꾸리 변환" for path in outputs))
+        self.assertTrue(all(Path(path).parent == self.root / self.first.stem for path in outputs))
         (output,) = execute(SheetsRequest((InputFile(self.first),), sheets=("자료",)), JobControl())
         self.assertEqual(Path(output).parent, self.root)
 

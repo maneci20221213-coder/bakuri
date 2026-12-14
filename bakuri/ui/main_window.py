@@ -283,7 +283,7 @@ class Window(QWidget):
         mode = self.settings.value("output_mode", "smart")
         return {
             "source": "원본 폴더에 새 파일로 저장",
-            "subfolder": "원본 폴더 안의 바꾸리 변환 폴더에 저장",
+            "subfolder": "원본 폴더 안에 파일명을 기준으로 새 폴더를 만들어 저장",
             "custom": "지정한 폴더에 새 파일로 저장",
         }.get(mode, "결과 하나는 원본 폴더, 여러 개는 새 폴더에 저장")
 

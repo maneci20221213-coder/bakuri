@@ -73,7 +73,7 @@ def convert(
     if merge and fmt == "xlsx":
         from .spreadsheets import process_sheets
 
-        with control.save_to(location, first_folder):
+        with control.save_to(location, first_folder, files):
             return process_sheets(
                 SheetsRequest(tuple(InputFile(p) for p in files), merge=True), control
             )
@@ -81,7 +81,7 @@ def convert(
     photo_sheet = fmt == "hwpx" and image_mode in PHOTO_SHEET_COLUMNS
     image_options = {"image_placement": image_placement} if photo_sheet else {}
     with (
-        control.save_to(location, first_folder),
+        control.save_to(location, first_folder, files),
         OfficeSession() as session,
         tempfile.TemporaryDirectory() as td,
     ):

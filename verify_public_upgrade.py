@@ -63,7 +63,8 @@ def close_installed_app(executable, original):
 
 
 def verify(repository, baseline, target):
-    with tempfile.TemporaryDirectory(prefix="BakuriUpgrade-") as folder:
+    # The isolated Windows runner can briefly retain a handle after Update.exe exits.
+    with tempfile.TemporaryDirectory(prefix="BakuriUpgrade-", ignore_cleanup_errors=True) as folder:
         folder = Path(folder)
         root = folder / "installation"
         setup = folder / "BakuriSetup.exe"
@@ -97,7 +98,7 @@ def verify(repository, baseline, target):
                 print(log.read_text(encoding="utf-8", errors="replace")[-16000:])
             update = root / "Update.exe"
             if update.exists():
-                subprocess.run([str(update), "uninstall", "--silent"], timeout=60)
+                subprocess.run([str(update), "uninstall", "--silent"], check=True, timeout=60)
 
 
 if __name__ == "__main__":

@@ -46,7 +46,7 @@ class PhotoSheetTests(unittest.TestCase):
             package = ET.fromstring(archive.read(PACKAGE))
             manifest = package.find(q(OPF, "manifest"))
             entries = {item.get("id"): item.get("href") for item in manifest}
-            capacity = columns * columns
+            capacity = 2
             page_count = (len(pixels) + capacity - 1) // capacity
             self.assertEqual(
                 [p.get("pageBreak") for p in list(section)[::2]], ["0"] + ["1"] * (page_count - 1)
@@ -85,14 +85,16 @@ class PhotoSheetTests(unittest.TestCase):
                 width, height = int(dimensions.get("width")), int(dimensions.get("height"))
                 self.assertAlmostEqual(width / height, size[0] / size[1], delta=0.001)
 
-    def test_two_column_photo_sheets_paginate_without_a_blank_page(self):
+    def test_photo_sheets_paginate_without_a_blank_page(self):
         with TemporaryDirectory() as directory:
             paths = [Path(directory) / f"photo{i}.png" for i in range(5)]
             sizes = [(130 + i, 80) for i in range(len(paths))]
             for path, size in zip(paths, sizes, strict=True):
                 Image.new("RGB", size, "red").save(path)
-            (result,) = convert(paths, "hwpx", image_mode="photo_sheet_2")
-            self.verify_document(result, 2, sizes)
+            for columns in (1, 2):
+                with self.subTest(columns=columns):
+                    (result,) = convert(paths, "hwpx", image_mode=f"photo_sheet_{columns}")
+                    self.verify_document(result, columns, sizes)
 
     def test_background_is_attached_to_photo_cells_instead_of_picture_objects(self):
         with TemporaryDirectory() as directory:

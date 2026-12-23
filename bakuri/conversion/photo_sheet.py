@@ -146,7 +146,7 @@ def fitted_background(cell, image, width, height):
 def write_photo_sheet(path, entries, columns, placement, check, advance):
     if not entries:
         raise ValueError("사진대지에 넣을 이미지가 없습니다.")
-    capacity = columns * columns
+    capacity = 2
     with ZipFile(TEMPLATE) as template, ZipFile(path, "w", ZIP_DEFLATED) as output:
         section = ET.fromstring(template.read(SECTION))
         title_template, table_template = list(section)

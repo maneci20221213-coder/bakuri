@@ -1,7 +1,7 @@
 import hashlib, json, types, unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 from prepare_update_delta import delta_base_input
 from update_source import PublicReleaseManager
@@ -74,6 +74,21 @@ class PublicSourceTests(unittest.TestCase):
         self.sdk.download_updates.assert_called_once_with(self.info)
         manager.apply_updates_and_restart(self.info)
         self.sdk.apply_updates_and_restart.assert_called_once_with(self.info)
+
+    def test_https_fallback_fetches_both_feed_and_package(self):
+        with patch(
+            "update_source.download_to",
+            side_effect=lambda url, path, limit, **_: self.fetch(url, path, limit),
+        ) as download:
+            manager = PublicReleaseManager(
+                "https://github.com/example/bakuri",
+                sdk_factory=lambda source: self.sdk,
+                standard_https=True,
+            )
+            self.addCleanup(manager.folder.cleanup)
+            manager.download_updates(manager.check_for_updates())
+        self.assertEqual(download.call_count, 2)
+        self.assertTrue(all(call.kwargs["standard_https"] for call in download.call_args_list))
 
     def test_corrupt_or_partial_download_never_reaches_sdk(self):
         for body in [b"bad", b"x" * len(self.payload)]:

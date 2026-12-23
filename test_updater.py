@@ -203,7 +203,7 @@ class UpdateRecoveryTests(unittest.TestCase):
     tearDown = UpdateTests.tearDown
     result = UpdateTests.result
 
-    def test_stalled_check_times_out_and_cannot_interrupt_a_manual_retry(self):
+    def test_stalled_check_falls_back_automatically_and_ignores_late_result(self):
         unstall = Event()
         started = Event()
         _, old_info = self.result("1.0.9")
@@ -236,11 +236,9 @@ class UpdateRecoveryTests(unittest.TestCase):
                 self.assertTrue(self.updater.check_timer.isSingleShot())
                 self.updater.check_timer.stop()
                 self.updater.check_timer.timeout.emit()
-                self.assertFalse(self.updater.checking)
-                self.assertIn("시간이 초과됐습니다", self.window.status.text())
+                self.assertTrue(self.updater.checking)
                 self.assertIsInstance(log.call_args.args[0], TimeoutError)
-
-                self.updater.request("manual")
+                self.assertIsNot(first_worker, self.updater.worker)
                 self.updater.worker.join(2)
                 APP.processEvents()
             finally:

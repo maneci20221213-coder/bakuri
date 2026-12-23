@@ -125,3 +125,11 @@ jobs:
             $Update=Join-Path $Root 'Update.exe'
             if (Test-Path $Update) { Start-Process $Update -ArgumentList @('uninstall','--silent') -Wait }
           }
+      - name: Verify an installed 1.0.12 upgrades and restarts through the public feed
+        if: inputs.publish && !contains(steps.app.outputs.version, '-')
+        shell: pwsh
+        env:
+          BAKURI_VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          python verify_public_upgrade.py $env:BAKURI_REPOSITORY_URL 1.0.12 $env:BAKURI_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Public upgrade from the installed 1.0.12 failed.' }

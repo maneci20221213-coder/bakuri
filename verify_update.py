@@ -45,7 +45,7 @@ def verify(root, releases):
         )
         namespace = {"__name__": "bakuri_legacy_update_verification"}
         exec(compile(legacy_source, "released-0.15.0/update_source.py", "exec"), namespace)
-        for baseline in ("0.15.0", "1.0.0-beta.1", "1.0.2", "1.0.4", "1.0.6", "1.0.11"):
+        for baseline in ("0.15.0", "1.0.0-beta.1", "1.0.2", "1.0.4", "1.0.6", "1.0.11", "1.0.12"):
             node.text = baseline
             older = folder / "older.version"
             tree.write(older, encoding="utf-8", xml_declaration=True)

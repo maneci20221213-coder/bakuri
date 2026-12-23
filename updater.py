@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QCheckBox, QDialogButtonBox, QMessageBox
 from user_messages import friendly_error, log_error
 
+PRIMARY_CHECK_TIMEOUT_MS = 12_000
 CHECK_TIMEOUT_MS = 25_000
 MAX_CHECK_WORKERS = 2
 
@@ -159,11 +160,13 @@ class UpdateController(QObject):
         self.deferred = None
         self.resume_timer.stop()
         self.last_check = now
+        self._start_check(self.retry_with_standard_https)
+
+    def _start_check(self, standard_https):
         token = object()
         self.active_check = token
         self.running_checks.add(token)
-        standard_https = self.retry_with_standard_https
-        if reason == "manual":
+        if self.reason == "manual":
             self.window.status.setText("새 버전을 확인하고 있습니다…")
 
         def work():
@@ -185,7 +188,12 @@ class UpdateController(QObject):
                 self.check_finished.emit(token, result, "")
 
         self.worker = threading.Thread(target=work, daemon=True)
-        self.check_timer.start()
+        timeout = (
+            CHECK_TIMEOUT_MS
+            if standard_https or self.factory is not None
+            else PRIMARY_CHECK_TIMEOUT_MS
+        )
+        self.check_timer.start(timeout)
         self.worker.start()
 
     def on_check_finished(self, token, result, error):
@@ -205,8 +213,16 @@ class UpdateController(QObject):
             return
         # A stalled network call may still return. Its result must not interrupt a retry.
         self.active_check = None
-        self.retry_with_standard_https = True
         log_error(TimeoutError("Update check deadline exceeded"), "update_check")
+        if (
+            not self.retry_with_standard_https
+            and self.factory is None
+            and len(self.running_checks) < MAX_CHECK_WORKERS
+        ):
+            self.retry_with_standard_https = True
+            self._start_check(standard_https=True)
+            return
+        self.retry_with_standard_https = True
         if self.reason == "manual":
             self.window.status.setText(
                 "새 버전 확인 시간이 초과됐습니다. ‘업데이트 확인’을 눌러 다시 시도해 주세요."

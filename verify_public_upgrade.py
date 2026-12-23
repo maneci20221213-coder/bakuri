@@ -49,14 +49,17 @@ def close_installed_app(executable, original):
     for hwnd, _ in visible_windows():
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
         try:
-            with win32api.OpenProcess(
+            process = win32api.OpenProcess(
                 win32con.PROCESS_QUERY_INFORMATION | win32con.PROCESS_VM_READ, False, pid
-            ) as process:
+            )
+            try:
                 image = Path(win32process.GetModuleFileNameEx(process, 0))
-                if image == executable:
-                    subprocess.run(["taskkill", "/PID", str(pid), "/F"], check=True, timeout=20)
+            finally:
+                process.Close()
         except win32gui.error:
             continue
+        if image == executable:
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], check=True, timeout=20)
 
 
 def verify(repository, baseline, target):
